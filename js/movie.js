@@ -28,19 +28,29 @@ const Movie = (() => {
   const jobRunning = () => !!(d && d.job && (d.job.status === "queued" || d.job.status === "running"));
 
   // サーバーに渡す旅の情報。場所の順番と日付の書き方は、思い出の画面と同じものを使う
-  function tripPayload(s, name, mediaCount) {
+  function tripPayload(s, name) {
     const ps = Memories.placesOf(s);
     const spots = ps.filter((p) => p.kind === "spot");
     return {
       title: name, region: s.region || "", dates: Memories.dateSpan(s),
       stampDate: /^\d{4}-\d{2}-\d{2}$/.test(s.startDate || "") ? s.startDate.replace(/-0?/g, ".") : "",
-      facts: [`${s.days.length}日間`, `${spots.length}か所`, mediaCount ? `写真と動画${mediaCount}` : ""].filter(Boolean).join("　"),
+      facts: `${s.days.length}日間　${spots.length}か所`,
       days: s.days.map((_, di) => ({
         label: Memories.dayLabel(s, di),
         points: spots.filter((p) => p.day === di).map((p) => ({ name: p.name, lat: p.lat, lng: p.lng, order: p.order }))
       })),
       places: s.days.flatMap((_, di) => ps.filter((p) => p.day === di).map((p) => ({ key: p.key, name: p.name, day: di })).concat({ key: `day:${di}`, name: "移動中など", day: di }))
     };
+  }
+
+  // 前の版で作った構成の結びから「写真と動画◯」を消す（字幕や順番の編集は残す）→ 変えたか
+  function dropCount(list) {
+    let hit = false;
+    list.forEach((s) => {
+      const t = s.type === "end" ? (s.facts || "").replace(/　写真と動画\d+$/, "") : s.facts;
+      if (t !== s.facts) { s.facts = t; hit = true; }
+    });
+    return hit;
   }
 
   // 並べ替え：表紙は先頭、結びは最後のまま動かさない
@@ -72,7 +82,9 @@ const Movie = (() => {
       // 消した写真の場面を外す
       if (d.outline) {
         const keep = scenes().filter((s) => s.type !== "photo" || mediaOf(s.mediaId));
-        if (keep.length !== scenes().length) { d.outline.scenes = keep; save(); }
+        const cut = keep.length !== scenes().length;
+        d.outline.scenes = keep;
+        if (dropCount(keep) || cut) { d.movieIsOld = !!d.movie; save(); }
       }
       if (d.outline && scenes().some((s) => s.type === "photo")) { edited = true; playing = !!d.movie && !d.movieIsOld; render(); } else await make(false);
       if (jobRunning()) poll();
@@ -102,9 +114,8 @@ const Movie = (() => {
     note = "";
     render();
     try {
-      const m = Memories.data();
       const r = await Api.post(`/api/projects/${pid}/movie/outline`, {
-        trip: tripPayload(state, Projects.current().name, m.media.length),
+        trip: tripPayload(state, Projects.current().name),
         seconds: (opt && opt.seconds) || cur.seconds, sound: cur.sound, useAi
       });
       if (!on) return;
@@ -461,5 +472,5 @@ RUNWAYML_API_SECRET=（作ったキー）</pre>
     changed(true);
   }
 
-  return { enter, leave, active, tripPayload, moveScene, insertAt, state: () => d };
+  return { enter, leave, active, tripPayload, dropCount, moveScene, insertAt, state: () => d };
 })();
