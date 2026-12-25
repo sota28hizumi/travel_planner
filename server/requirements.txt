@@ -1,7 +1,7 @@
-# 共有 .venv（playgraund/.venv）にインストール済み。再構築時は:
-#   ..\.venv\Scripts\python.exe -m pip install -r server\requirements.txt
-fastapi
-uvicorn[standard]
-segno
-anthropic
-httpx        # テスト（TestClient）用
+# バージョンは tests/test_server.py が全件通った組み合わせで固定している（Python 3.13）。
+# 上げるときは数字を書き換えて PR を出し、自動テストが通ることを確かめる
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+segno==1.6.6
+anthropic==2.25.0
+httpx==0.29.0        # テスト（TestClient）用
