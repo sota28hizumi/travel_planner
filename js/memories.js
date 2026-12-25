@@ -197,7 +197,7 @@ const Memories = (() => {
   // ---------- 画面全体 ----------
   function render() {
     const el = root();
-    if (!el || !visible) return;
+    if (!el || !visible || (typeof Movie !== "undefined" && Movie.active())) return; // 動画の編集中は、その画面を上書きしない
     const view = el.querySelector(".mem");
     const keep = document.activeElement && el.contains(document.activeElement) && document.activeElement.matches("textarea, input") ? document.activeElement : null;
     if (keep && view) { stale = true; return; } // 書いている途中の文字を消さない（書き終わったら描き直す）

@@ -124,6 +124,32 @@ CREATE TABLE IF NOT EXISTS memory_notes (  -- 場所ごとのひとこと。plac
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, place_key)
 );
+CREATE TABLE IF NOT EXISTS movie_outlines (  -- 動画の構成（1つの旅に1つ）
+  project_id TEXT PRIMARY KEY,
+  outline_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS movies (          -- 書き出した動画
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  status TEXT NOT NULL,                      -- queued | running | done | error
+  error TEXT,
+  duration REAL,
+  bytes INTEGER,
+  outline_json TEXT NOT NULL,                -- 書き出したときの構成（あとで編集したかを見分ける）
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_cuts (         -- 写真を外部サービスで動かした動画（任意・有料）
+  media_id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  status TEXT NOT NULL,                      -- running | done | error
+  error TEXT,
+  task_id TEXT,                              -- サービス側の受付番号。止まっても受け取りに行けるように残す
+  seconds INTEGER,
+  usd REAL,                                  -- 承認した見積もり
+  ratio TEXT,
+  created_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_wishes_project ON wishes(project_id);
 CREATE INDEX IF NOT EXISTS idx_media_project ON media(project_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_project ON proposals(project_id);
@@ -161,6 +187,8 @@ def init_db() -> None:
             con.execute("ALTER TABLE wishes ADD COLUMN foods TEXT")
         # 変換の途中でサーバーが止まった動画は、待ち続けないように失敗扱いにする
         con.execute("UPDATE media SET status = 'error', error = '変換の途中でサーバーが止まりました。もう一度追加してください' WHERE status = 'processing'")
+        con.execute("UPDATE movies SET status = 'error', error = '書き出しの途中でサーバーが止まりました。もう一度書き出してください' WHERE status IN ('queued', 'running')")
+        con.execute("UPDATE ai_cuts SET status = 'error', error = '頼んだ結果を受け取る前にサーバーが止まりました。Runway の管理画面で、利用が記録されていないか確かめてください' WHERE status = 'running' AND task_id IS NULL")
 
 
 def row_to_dict(row) -> dict:
