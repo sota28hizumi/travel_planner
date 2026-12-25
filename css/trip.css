@@ -155,7 +155,9 @@
   body.trip-on.mode-plan:not(.trip-menu-open) .status-stamp,
   body.trip-on.mode-plan:not(.trip-menu-open) .mode-tabs,
   body.trip-on.mode-plan:not(.trip-menu-open) .header-controls { display: none; }
-  body.trip-on.mode-plan.trip-menu-open .save-area { order: 5; }
+  /* 最後の1行をまるごと使うので、保存状態はボタンの右に並べる（長さが変わっても行は増えない） */
+  body.trip-on.mode-plan.trip-menu-open .save-area { order: 5; flex: 1 1 100%; display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
+  body.trip-on.mode-plan.trip-menu-open .save-status { position: static; transform: none; margin-top: 0; font-size: 0.72rem; }
 
   /* ---------- 今日の日程を先頭に。候補リストは押したら日程の下に開く ---------- */
   body.trip-on .panel-plan { order: 1; }

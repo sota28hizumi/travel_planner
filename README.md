@@ -173,7 +173,7 @@ API キーはリポジトリに含めず、`js/config.js` と `server/.env` は 
 | API テスト | `tests/test_server.py` — 一時 DB で旅の CRUD・絵馬・旅程案・投票・履歴 API を検証 | 49 |
 | 思い出の API テスト | `tests/test_memories.py` — 写真・動画をその場で生成し、撮影情報の読み取り、位置情報の除去、振り分けの保存、前の版の DB の引き継ぎを検証 | 42 |
 | 動画の API テスト | `tests/test_movie.py` — 構成の作り方、実際の書き出し、途中でやめたときと失敗したときの動き、料金の承認を検証。Claude と Runway は偽物に差し替えるため、料金はかからない | 47 |
-| 画面の E2E 検証 | `tests/verify_v3.py` — Playwright で一連の画面操作を実行し、PC・スマホ幅のスクリーンショットを取得 | 52 |
+| 画面の E2E 検証 | `tests/verify_v3.py` — Playwright で一連の画面操作を実行し、PC・スマホ幅のスクリーンショットを取得 | 57 |
 
 ロジック単体テストと API テストは、PR を出したときと main に取り込んだときに GitHub Actions が自動で実行します（`.github/workflows/test.yml`）。E2E は手元で実行します。
 

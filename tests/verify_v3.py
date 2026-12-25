@@ -121,6 +121,23 @@ with sync_playwright() as pw:
     check("以前行った場所（錦市場）が候補下に出る", page.is_visible("#history-spots") and "錦市場" in page.text_content("#history-results"))
     page.screenshot(path=os.path.join(OUT, "v3_plan.png"))
 
+    # 保存状態の文字が変わっても、ヘッダーと下の画面が動かない（幅と、長い旅の名前でも）
+    size = page.viewport_size
+    for w in (1280, 1440, 1536, 1920, 393):
+        page.set_viewport_size({"width": w, "height": 900})
+        page.wait_for_timeout(150)
+        moved = page.evaluate("""() => {
+          const st = document.getElementById("save-status"), nm = document.getElementById("project-name-input"), text = st.textContent, name = nm.value;
+          const at = () => [".app-header", "#save-btn", "#project-name-input", "#mode-tabs", ".header-controls", "#plan-view"].map((q) => {
+            const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join(" ");
+          const seen = [name, "長い名前の旅".repeat(10)].map((n) => { nm.value = n; return new Set(["", "未保存", "保存しました 0:18", "保存しました 23:58", "保存できませんでした"].map((t) => { st.textContent = t; return at(); })).size; });
+          st.textContent = text; nm.value = name;
+          return seen.some((k) => k !== 1);
+        }""")
+        check(f"保存してもヘッダーが動かない（幅{w}）", not moved)
+    page.set_viewport_size(size)
+    page.wait_for_timeout(150)
+
     print("[3] 保存ボタン")
     page.fill("#day-start-time", "10:00")
     page.dispatch_event("#day-start-time", "change")
