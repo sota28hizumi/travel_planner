@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/trip.css">
 </head>
 <body class="mode-plan">
   <header class="app-header">
@@ -74,6 +75,10 @@
       </details>
     </div>
   </header>
+
+  <!-- ======================= 旅行中ビュー：いま／つぎ =======================
+       旅の期間中、計画画面の上にだけ出す。中身はJS（trip.js）が描画 -->
+  <section id="trip-now" class="trip-now" aria-label="いまの予定とつぎの予定" hidden></section>
 
   <!-- ======================= 計画（3ペイン：候補／日程／地図） ======================= -->
   <main id="plan-view" class="layout">
@@ -416,6 +421,8 @@
   <script src="js/collab.js"></script>
   <script src="js/history.js"></script>
   <script src="js/wizard.js"></script>
+  <!-- 旅行中ビュー（いま／つぎ）。app.js の描画（renderAll）から呼ばれる -->
+  <script src="js/trip.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
