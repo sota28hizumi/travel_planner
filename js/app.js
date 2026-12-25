@@ -812,6 +812,7 @@ function renderAll() {
   renderHotelSlot();
   renderTotals();
   renderMapView();
+  if (typeof TripNow !== "undefined") TripNow.render(); // 旅行中だけ出る「いま／つぎ」（trip.js）
   refineSegments(); // 概算区間を Routes API で実データ化（非同期）
   if (typeof renderWeather === "function") renderWeather(); // 天気表示（キャッシュ有効時はfetchしない）
 }

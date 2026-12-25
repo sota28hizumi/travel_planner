@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/trip.css">
 </head>
 <body class="mode-plan">
   <header class="app-header">
@@ -39,6 +40,8 @@
       <button type="button" id="save-btn" class="btn btn-outline btn-sm" title="いまの旅のルートを保存"><span class="material-symbols-outlined">save</span>保存</button>
       <span id="save-status" class="save-status" aria-live="polite"></span>
     </div>
+    <!-- 旅行中のスマホだけ：しまってある保存・画面の切り替え・行き先と日付を開く（trip.js） -->
+    <button type="button" id="trip-menu-btn" class="btn btn-outline btn-sm trip-menu-btn" aria-expanded="false"></button>
     <!-- 画面モード：計画／みんなで決める／行った場所（サーバーモードのみ表示） -->
     <nav id="mode-tabs" class="mode-tabs" role="tablist" aria-label="画面の切り替え" hidden>
       <button type="button" class="mode-tab active" data-mode="plan" role="tab" aria-selected="true"><span class="material-symbols-outlined">route</span>計画</button>
@@ -74,6 +77,10 @@
       </details>
     </div>
   </header>
+
+  <!-- ======================= 旅行中ビュー：いま／つぎ =======================
+       旅の期間中、計画画面の上にだけ出す。中身はJS（trip.js）が描画 -->
+  <section id="trip-now" class="trip-now" aria-label="いまの予定とつぎの予定" hidden></section>
 
   <!-- ======================= 計画（3ペイン：候補／日程／地図） ======================= -->
   <main id="plan-view" class="layout">
@@ -180,6 +187,8 @@
     <!-- 中央：日程タイムライン -->
     <section class="panel panel-plan">
       <h2><span class="material-symbols-outlined">calendar_month</span>旅の日程</h2>
+      <!-- 旅行中のスマホだけ：日程は見るだけの一覧にし、直すときだけ下の入力つきの日程に切り替える（trip.js） -->
+      <button type="button" id="trip-edit-btn" class="trip-edit-btn" aria-expanded="false"></button>
       <div id="day-tabs" class="day-tabs" role="tablist" aria-label="日にちの切り替え"></div>
       <div class="day-settings">
         <label><span id="start-time-label">この日の出発時刻</span>
@@ -192,6 +201,7 @@
       </div>
       <!-- 天気予報（Open-Meteo）。データがない・取得失敗時は非表示のまま -->
       <div id="weather-summary" class="weather-summary" hidden></div>
+      <table id="trip-table" class="trip-table" hidden></table>
       <ol id="timeline" class="timeline"></ol>
       <div id="hotel-slot"></div>
       <div class="totals">
@@ -205,6 +215,9 @@
         <div class="grand">旅行全体の合計：<span id="grand-total">¥0</span></div>
       </div>
     </section>
+
+    <!-- 旅行中のスマホだけ：しまってある候補リスト（スポット・ホテル・交通）を開く（trip.js） -->
+    <button type="button" id="trip-add-btn" class="trip-add-btn" aria-expanded="false"></button>
 
     <!-- 右：地図 -->
     <section class="panel panel-map">
@@ -416,6 +429,8 @@
   <script src="js/collab.js"></script>
   <script src="js/history.js"></script>
   <script src="js/wizard.js"></script>
+  <!-- 旅行中ビュー（いま／つぎ）。app.js の描画（renderAll）から呼ばれる -->
+  <script src="js/trip.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
