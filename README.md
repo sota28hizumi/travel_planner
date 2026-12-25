@@ -6,9 +6,9 @@
 
 ### 紹介動画（1分37秒・音声つき）
 
-[![紹介動画を見る](docs/video/poster.jpg)](docs/video/intro.mp4)
+https://github.com/user-attachments/assets/b7c02b9f-b5fc-4caa-9d23-e82a6fd431bf
 
-<sub>画像を押すと動画のページが開きます。音声：AivisSpeech「まお」／地図：© OpenStreetMap contributors／天気：Open-Meteo.com。画面はデモデータで、旅程案は API キーなしの簡易生成、写真は自作のイラストです。</sub>
+<sub>再生できないときは[動画ファイル](docs/video/intro.mp4)を開いてください。音声：AivisSpeech「まお」／地図：© OpenStreetMap contributors／天気：Open-Meteo.com。画面はデモデータで、旅程案は API キーなしの簡易生成、写真は自作のイラストです。</sub>
 
 ![ホーム画面](docs/images/home.png)
 
