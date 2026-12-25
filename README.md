@@ -263,3 +263,13 @@ travel_planner/
 | 🎬 **AI による旅のムービー生成** | ブログの文章と振り分けた写真をもとに、生成 AI が旅の流れに沿った構成・キャプションを考え、思い出のムービーを自動で作る |
 
 「集める → 案を作る → 決める → 計画する」に **「記録する → 振り返る」** を加え、旅の前から後までを1つのアプリでつなぐことが目標です。
+
+## ライセンス
+
+ソースコードは [MIT License](LICENSE) です。次のものは MIT の対象外で、それぞれの権利者の条件に従います。
+
+| 対象 | 扱い |
+|---|---|
+| `docs/images/` の画面写真に写っている Google マップの地図と、行き先の写真 | Google とそれぞれの投稿者のもの。README で画面を説明するために載せている |
+| 地図・検索・天気などの外部サービス（Google Maps Platform、OpenStreetMap、Open-Meteo） | 各サービスの利用規約に従う。このリポジトリには地図データを含めていない |
+| 実行時に読み込む書体とライブラリ（Shippori Mincho B1、IBM Plex Sans JP、Material Symbols、Leaflet） | それぞれのライセンス（SIL OFL 1.1、Apache License 2.0、BSD 2-Clause）に従う。このリポジトリには含めていない |
