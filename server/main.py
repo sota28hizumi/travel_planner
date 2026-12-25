@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, db
+from . import ai, db, media, memories
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -27,6 +27,7 @@ app.add_middleware(
 )
 
 db.init_db()
+app.include_router(memories.router)  # 写真・動画・ひとこと
 
 
 @app.middleware("http")
@@ -162,6 +163,7 @@ def list_projects():
             d.pop("plan", None)
             d["wishCount"] = con.execute("SELECT COUNT(*) FROM wishes WHERE project_id = ?", (r["id"],)).fetchone()[0]
             d["proposalCount"] = len(proposals_of(con, r["id"]))
+            d["mediaCount"] = con.execute("SELECT COUNT(*) FROM media WHERE project_id = ?", (r["id"],)).fetchone()[0]
             out.append(d)
         return out
 
@@ -211,7 +213,9 @@ def delete_project(pid: str):
         get_project_row(con, pid)
         for t in ("wishes", "proposals", "votes"):
             con.execute(f"DELETE FROM {t} WHERE project_id = ?", (pid,))
+        memories.delete_project_data(con, pid)
         con.execute("DELETE FROM projects WHERE id = ?", (pid,))
+    media.remove_project(pid)
     return {"ok": True}
 
 

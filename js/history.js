@@ -89,7 +89,8 @@ const History = (() => {
       await Projects.setStatus("done");
       regionCache = {};
       renderInline();
-      toast(`${r.savedPlaces}か所を記録しました。「行った場所」タブで見られます`, { label: "見る", onClick: () => Projects.switchMode("history") });
+      Projects.switchMode("memories"); // そのまま写真の整理に進めるように
+      toast(`おつかれさまでした。${r.savedPlaces}か所を「行った場所」に記録しました`, { label: "見る", onClick: () => Projects.switchMode("history") });
     } catch (e) { toast("記録に失敗しました：" + e.message); }
   }
 
@@ -312,11 +313,13 @@ const History = (() => {
           <div class="trip-places">${(t.places || []).slice(0, 8).map((p) => `<span>${esc(p.name)}</span>`).join("")}${n > 8 ? `<span>…他${n - 8}</span>` : ""}</div>
         </div>
         <div class="trip-actions">
+          <button type="button" class="btn btn-outline btn-sm" data-act="memories"><span class="material-symbols-outlined">photo_album</span>思い出を見る</button>
           <button type="button" class="btn btn-outline btn-sm" data-act="reuse"><span class="material-symbols-outlined">restart_alt</span>この旅を土台に新しい旅</button>
           <button type="button" class="icon-btn" data-act="del" title="旅の記録を削除" aria-label="旅の記録を削除"><span class="material-symbols-outlined">delete</span></button>
         </div>`;
       row.querySelector(".trip-name").textContent = t.name || "旅";
       row.querySelector(".trip-region").textContent = t.region || "";
+      row.querySelector('[data-act="memories"]').onclick = () => Projects.openProject(t.projectId).then(() => Projects.switchMode("memories")).catch(() => toast("元の旅が削除されているため開けません"));
       row.querySelector('[data-act="reuse"]').onclick = () => Projects.duplicateProject(t.projectId).catch(() => toast("元の旅が削除されているため複製できません"));
       row.querySelector('[data-act="del"]').onclick = async () => {
         if (!confirm(`「${t.name}」の旅の記録を削除しますか？（場所の記録は残ります）`)) return;

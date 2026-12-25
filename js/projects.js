@@ -22,7 +22,7 @@ const Projects = (() => {
   let saveTimer = null;
   let saveDirty = false; // 未保存の変更があるか
   let saveErrorShown = false;
-  let mode = "plan";    // plan | collab | history
+  let mode = "plan";    // plan | collab | memories | history
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return typeof escapeHtml === "function" ? escapeHtml(s) : String(s == null ? "" : s); }
@@ -188,6 +188,7 @@ const Projects = (() => {
     const counts = [];
     if (p.wishCount) counts.push(`絵馬 ${p.wishCount}枚`);
     if (p.proposalCount) counts.push(`案 ${p.proposalCount}つ`);
+    if (p.mediaCount) counts.push(`写真 ${p.mediaCount}枚`);
     if (opts.local) counts.push(p.spotCount ? `スポット ${p.spotCount}か所` : "まだ日程は空です");
     card.innerHTML = `
       <button type="button" class="project-card-main">
@@ -239,7 +240,7 @@ const Projects = (() => {
     if (typeof Wizard !== "undefined") Wizard.close();
     renderHeader();
     setSaveStatus(`保存済み ${nowLabel()}`);
-    switchMode("plan");
+    switchMode(p.status === "done" ? "memories" : "plan"); // おわった旅は思い出から開く
     if (typeof Collab !== "undefined") Collab.onProjectChanged();
     if (typeof History !== "undefined") History.onProjectChanged();
   }
@@ -370,7 +371,7 @@ const Projects = (() => {
     if (!id) return;
     const p = list.find((x) => x.id === id) || current;
     const name = p ? p.name : "この旅";
-    if (!confirm(`「${name}」を削除します。絵馬・旅程案・投票も消えます（行った場所の記録は残ります）。よろしいですか？`)) return;
+    if (!confirm(`「${name}」を削除します。絵馬・旅程案・投票と、保存した写真・動画も消えます（行った場所の記録は残ります）。よろしいですか？`)) return;
     try {
       await Api.del(`/api/projects/${id}`);
       await refreshList();
@@ -523,7 +524,7 @@ const Projects = (() => {
     mode = next;
     closeMenu();
     if (typeof closeDateRangePopover === "function") closeDateRangePopover();
-    const views = { plan: $("plan-view"), collab: $("collab-view"), history: $("history-view") };
+    const views = { plan: $("plan-view"), collab: $("collab-view"), history: $("history-view"), memories: $("memories-view") };
     Object.keys(views).forEach((k) => { if (views[k]) views[k].hidden = k !== next; });
     document.querySelectorAll("#mode-tabs .mode-tab").forEach((b) => {
       const on = b.dataset.mode === next;
@@ -534,6 +535,7 @@ const Projects = (() => {
       document.body.classList.toggle("mode-plan", next === "plan");
       document.body.classList.toggle("mode-collab", next === "collab");
       document.body.classList.toggle("mode-history", next === "history");
+      document.body.classList.toggle("mode-memories", next === "memories");
     }
     if (next === "plan" && typeof TravelMap !== "undefined" && TravelMap.resize) {
       setTimeout(() => {
@@ -543,6 +545,7 @@ const Projects = (() => {
     }
     if (typeof Collab !== "undefined") { if (next === "collab") Collab.show(); else Collab.hide(); }
     if (typeof History !== "undefined") { if (next === "history") History.show(); else History.hide(); }
+    if (typeof Memories !== "undefined") { if (next === "memories") Memories.show(); else Memories.hide(); }
   }
 
   function setCollabBadge(n) {

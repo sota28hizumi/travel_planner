@@ -96,7 +96,36 @@ CREATE TABLE IF NOT EXISTS history_trips (
   total_cost INTEGER,
   archived_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS media (         -- 旅の写真・動画。ファイル本体は data/media/{project_id}/ に置く
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  kind TEXT NOT NULL,                      -- photo | video
+  status TEXT NOT NULL DEFAULT 'processing', -- processing | ready | error
+  error TEXT,
+  orig_name TEXT,
+  sha256 TEXT,                             -- 同じ写真の二重登録を防ぐ
+  place_key TEXT,                          -- i-…（日程項目の itemId）| hotel:0 | day:0。NULL＝未振り分け
+  sort_by TEXT,                            -- gps | time | day | none | manual
+  confirmed INTEGER NOT NULL DEFAULT 0,    -- 0=自動の候補のまま
+  taken_at TEXT,                           -- 撮影日時（日本時間。時差の表記なし）
+  lat REAL,                                -- 撮影場所。画像ファイルには書き込まない
+  lng REAL,
+  width INTEGER,
+  height INTEGER,
+  duration REAL,
+  caption TEXT,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memory_notes (  -- 場所ごとのひとこと。place_key='trip' は旅全体の感想
+  project_id TEXT NOT NULL,
+  place_key TEXT NOT NULL,
+  text TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, place_key)
+);
 CREATE INDEX IF NOT EXISTS idx_wishes_project ON wishes(project_id);
+CREATE INDEX IF NOT EXISTS idx_media_project ON media(project_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_project ON proposals(project_id);
 CREATE INDEX IF NOT EXISTS idx_history_region ON history_places(region);
 """
@@ -130,6 +159,8 @@ def init_db() -> None:
         cols = {r[1] for r in con.execute("PRAGMA table_info(wishes)")}
         if "foods" not in cols:
             con.execute("ALTER TABLE wishes ADD COLUMN foods TEXT")
+        # 変換の途中でサーバーが止まった動画は、待ち続けないように失敗扱いにする
+        con.execute("UPDATE media SET status = 'error', error = '変換の途中でサーバーが止まりました。もう一度追加してください' WHERE status = 'processing'")
 
 
 def row_to_dict(row) -> dict:

@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/trip.css">
+  <link rel="stylesheet" href="css/memories.css">
 </head>
 <body class="mode-plan">
   <header class="app-header">
@@ -42,10 +43,11 @@
     </div>
     <!-- 旅行中のスマホだけ：しまってある保存・画面の切り替え・行き先と日付を開く（trip.js） -->
     <button type="button" id="trip-menu-btn" class="btn btn-outline btn-sm trip-menu-btn" aria-expanded="false"></button>
-    <!-- 画面モード：計画／みんなで決める／行った場所（サーバーモードのみ表示） -->
+    <!-- 画面モード：計画／みんなで決める／思い出／行った場所（サーバーモードのみ表示） -->
     <nav id="mode-tabs" class="mode-tabs" role="tablist" aria-label="画面の切り替え" hidden>
       <button type="button" class="mode-tab active" data-mode="plan" role="tab" aria-selected="true"><span class="material-symbols-outlined">route</span>計画</button>
       <button type="button" class="mode-tab" data-mode="collab" role="tab" aria-selected="false"><span class="ema-icon" aria-hidden="true"></span>みんなで決める<span id="mode-collab-badge" class="mode-badge" hidden></span></button>
+      <button type="button" class="mode-tab" data-mode="memories" role="tab" aria-selected="false"><span class="material-symbols-outlined">photo_album</span>思い出</button>
       <button type="button" class="mode-tab" data-mode="history" role="tab" aria-selected="false"><span class="material-symbols-outlined">menu_book</span>行った場所</button>
     </nav>
     <div class="header-controls">
@@ -311,6 +313,10 @@
     </div>
   </section>
 
+  <!-- ======================= 思い出（旅のあと） =======================
+       写真・動画を立ち寄り先ごとに並べ、ひとことを書く。中身はJS（memories.js）が描画 -->
+  <section id="memories-view" class="view memories-view" aria-label="旅の思い出" hidden></section>
+
   <!-- ======================= 行った場所（履歴DB） ======================= -->
   <section id="history-view" class="view history-view" hidden>
     <div class="history-inner">
@@ -429,6 +435,7 @@
   <script src="js/collab.js"></script>
   <script src="js/history.js"></script>
   <script src="js/wizard.js"></script>
+  <script src="js/memories.js"></script>
   <!-- 旅行中ビュー（いま／つぎ）。app.js の描画（renderAll）から呼ばれる -->
   <script src="js/trip.js"></script>
   <script src="js/app.js"></script>

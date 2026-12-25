@@ -46,6 +46,7 @@ vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/data.js"), "utf8"), sandb
 // index.html と同じ順（weather.js → app.js）。fetch 未定義のため天気は取得スキップの分岐を通る
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/weather.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/trip.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/memories.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/app.js"), "utf8"), sandbox);
 
 // ---- テスト ----
@@ -1023,6 +1024,44 @@ assert("スマホの幅に戻ると、また出る", shown() === "true,true,true
 run('state.startDate = "2020-01-01"; TripNow.render();');
 assert("過去の旅では隠れる", run("document.getElementById('trip-now').hidden") === true && run("document.getElementById('trip-now').innerHTML") === "" && run("document.getElementById('trip-table').hidden") === true);
 run("matchMedia = matchMediaBefore;");
+
+console.log("[思い出] 日程項目の itemId と、写真の振り分け");
+run(`
+  var memState = tripClone((s) => {
+    s.customSpots = [];
+    s.days[0].items = [tripItem("kyoto-2", 90, 30, "transit"), tripItem("kyoto-5", 60, 30, "transit"), tripItem("kyoto-7", 60, 30, "transit"), tripItem("kyoto-8", 40, 5, "walk")];
+    s.days[0].hotel = { name: "テスト宿", price: 1000, lat: 34.9857, lng: 135.7588 };
+    s.days[1].items = [tripItem("kyoto-3", 60, 40, "transit"), tripItem("kyoto-2", 60, 40, "transit")];
+    s.days.forEach((d) => d.items.forEach((it) => delete it.itemId));
+  });
+  var stateBefore = state; state = normalizeState(memState); memState = state;
+  var memPlaces = Memories.placesOf(memState);
+  var guessAt = (takenAt, lat, lng) => { const g = Memories.guess({ takenAt, lat: lat == null ? null : lat, lng: lng == null ? null : lng }, memPlaces, memState); return g.placeKey + "|" + g.sortBy; };
+`);
+assert("古い旅にも itemId が付く", run("memState.days[0].items.map((x) => x.itemId).join()") === "i-kyoto-2,i-kyoto-5,i-kyoto-7,i-kyoto-8");
+assert("同じ場所に2回行く旅では番号で分かれる", run("memState.days[1].items[1].itemId") === "i-kyoto-2~2");
+run("var idsBefore = memState.days[0].items.map((x) => x.itemId); memState.days[0].items.reverse(); memState.days[0].items.unshift({ spotId: 'kyoto-6', stayMin: 10, cost: 0, travelMin: 10 }); ensureItemIds(memState);");
+assert("並べ替えと追加をしても、元の itemId は変わらない", run("memState.days[0].items.slice(1).map((x) => x.itemId).reverse().join() === idsBefore.join()") && run("memState.days[0].items[0].itemId") === "i-kyoto-6");
+run("memState.days[0].items.shift(); memState.days[0].items.reverse(); memPlaces = Memories.placesOf(memState);");
+assert("立ち寄り先は訪れる順で、宿も入る", run("memPlaces.map((p) => p.key).join()") === "i-kyoto-2,i-kyoto-5,i-kyoto-7,i-kyoto-8,hotel:0,i-kyoto-3,i-kyoto-2~2,i-kyoto-1");
+const memDay = run("memState.startDate"); // 2026-10-10
+assert("撮影場所が近ければその場所（計画と時刻がずれていても）", run(`guessAt("${memDay}T15:30:00", 34.9675, 135.7731)`) === "i-kyoto-2|gps");
+assert("同じ場所に2回行った旅は、時刻の近いほう", run(`guessAt("2026-10-11T13:00:00", 34.9675, 135.7731)`) === "i-kyoto-2~2|gps");
+assert("近い場所が並ぶときは、時刻も見て選ぶ", run(`guessAt("${memDay}T14:40:00", 35.0038, 135.7749)`) === "i-kyoto-8|gps");
+assert("撮影場所がなければ、予定の時刻から", run(`guessAt("${memDay}T10:00:00")`) === "i-kyoto-2|time");
+assert("場所がどこからも遠ければ、その日の移動中など", run(`guessAt("${memDay}T10:00:00", 34.70, 135.50)`) === "day:0|day");
+assert("予定の合間の時刻だけなら、その日の移動中など", run(`guessAt("${memDay}T07:00:00")`) === "day:0|day");
+assert("夜は宿", run(`guessAt("${memDay}T21:00:00")`) === "hotel:0|time");
+assert("日付をまたいだ深夜は、前の日の宿", run(`guessAt("2026-10-11T01:30:00")`) === "hotel:0|time");
+assert("旅の期間の外は不明のまま", run(`guessAt("2026-09-01T10:00:00")`) === "null|none" && run(`guessAt("2026-12-01T10:00:00")`) === "null|none");
+assert("撮影日時も場所もない写真は不明のまま", run("guessAt(null)") === "null|none");
+assert("撮影日時がなくても、場所が分かれば振り分ける", run("guessAt(null, 35.0394, 135.7292)") === "i-kyoto-3|gps");
+run(`var memG = Memories.groupByPlace([{ id: "a", placeKey: "i-kyoto-2" }, { id: "b", placeKey: "day:1" }, { id: "c", placeKey: "i-なくなった場所" }, { id: "d", placeKey: null }], memPlaces, memState);`);
+assert("場所ごとにまとまる", run("memG.days[0].places[0].media[0].id") === "a" && run("memG.days[1].moving[0].id") === "b");
+assert("日程から消えた場所の写真も、見失わない", run("memG.unknown.map((m) => m.id).join()") === "c,d");
+assert("旅の日付の表記", run("Memories.dateSpan(memState)") === "2026年10月10日 – 10月12日" && run("Memories.dayLabel(memState, 1)") === "2日目　10/11（日）");
+assert("行き先名はスタンプの中でもエスケープされる", run(`Memories.stampSvg("<b>x", "2026-10-10")`).includes("&lt;b&gt;x"));
+run("state = stateBefore;");
 
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
 process.exit(fail > 0 ? 1 : 0);

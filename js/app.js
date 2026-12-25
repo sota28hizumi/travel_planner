@@ -19,7 +19,7 @@ function defaultState() {
     startDate: today,
     numDays: 2,
     activeDay: 0, // 表示中の日（0始まり）
-    // days[i] = { startTime, items: [{ spotId, stayMin, cost, travelMin }], hotel }
+    // days[i] = { startTime, items: [{ itemId, spotId, stayMin, cost, travelMin }], hotel }
     // travelMin は「前の場所からこの場所への移動時間（分）」
     // hotel はその日の夜に泊まる宿 { name, price, rating, lat, lng }（最終日は使わない）
     days: [newDay(), newDay()],
@@ -43,6 +43,7 @@ let pickedLatLng = null;
 // ---------- 保存・復元 ----------
 function saveState() {
   try {
+    ensureItemIds(state);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     // サーバーモードでは開いているプロジェクトにも保存する（projects.js。デバウンスあり）
     if (typeof Projects !== "undefined" && Projects.onStateSaved) Projects.onStateSaved();
@@ -77,6 +78,7 @@ function normalizeState(s) {
       if (typeof d.startTime !== "string") d.startTime = "09:00";
       if (!Array.isArray(d.items)) d.items = [];
     });
+    ensureItemIds(s);
     s.numDays = s.days.length;
     // activeDay を 0〜days.length-1 に収める（数値でなければ0）
     const ad = Number(s.activeDay);
@@ -94,6 +96,25 @@ function normalizeState(s) {
   } catch (e) {
     return defaultState();
   }
+}
+
+// 日程の項目に、並べ替えても変わらない itemId を付ける（旅のあと、写真とひとことを結びつける目印）。
+// スポットの ID から作るので、保存前の古い旅でも毎回同じ値になる。同じ場所に2回行く旅では番号で分ける
+function ensureItemIds(s) {
+  const used = new Set();
+  const items = s.days.flatMap((d) => d.items);
+  items.forEach((it) => {
+    if (it.itemId && !used.has(it.itemId)) used.add(it.itemId);
+    else delete it.itemId;
+  });
+  items.forEach((it) => {
+    if (it.itemId) return;
+    const base = `i-${it.spotId}`;
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}~${n}`;
+    used.add(id);
+    it.itemId = id;
+  });
 }
 
 // ---------- スポット検索 ----------
