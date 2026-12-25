@@ -1,0 +1,45 @@
+# main への push と、すべての PR でテストを自動実行する。
+# 画面の E2E（tests/verify_*.py）はサーバー起動とブラウザが必要で重いため、ここでは動かさない
+name: テスト
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# テストを動かすだけなので、リポジトリは読み取りだけ許可する
+permissions:
+  contents: read
+
+# 同じ PR に続けて push したら、古い実行は止める
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: ロジック単体テスト（Node.js）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: node tests/smoke_test.js
+
+  api:
+    name: API テスト（Python）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLANNER_DISABLE_AI: "1" # Claude API（課金）を呼ばない
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - run: python -m pip install -r server/requirements.txt
+      - run: python tests/test_server.py

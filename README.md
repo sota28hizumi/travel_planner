@@ -1,5 +1,7 @@
 # たびえま — みんなの願いを、旅のしおりに
 
+[![テスト](https://github.com/sota28hizumi/travel_planner/actions/workflows/test.yml/badge.svg)](https://github.com/sota28hizumi/travel_planner/actions/workflows/test.yml)
+
 **仲間の「行きたい」を絵馬として集め、AI が旅程案をつくり、みんなで投票して決めた案がそのまま地図つきの日程になる** 国内旅行プランナーです。
 
 ![ホーム画面](docs/images/home.png)
@@ -165,6 +167,8 @@ API キーはリポジトリに含めず、`js/config.js` と `server/.env` は 
 | API テスト | `tests/test_server.py` — 一時 DB で旅の CRUD・絵馬・旅程案・投票・履歴 API を検証 | 49 |
 | 画面の E2E 検証 | `tests/verify_v3.py` — Playwright で一連の画面操作を実行し、PC・スマホ幅のスクリーンショットを取得 | 52 |
 
+ロジック単体テストと API テストは、PR を出したときと main に取り込んだときに GitHub Actions が自動で実行します（`.github/workflows/test.yml`）。E2E は手元で実行します。
+
 ```powershell
 node tests\smoke_test.js
 python tests\test_server.py
@@ -173,6 +177,18 @@ python tests\test_server.py
 $env:PLANNER_DB_PATH="$env:TEMP\verify.db"; $env:PLANNER_DISABLE_AI="1"
 python -m uvicorn server.main:app --port 8123
 python tests\verify_v3.py
+```
+
+macOS / Linux では次のように実行します。
+
+```bash
+node tests/smoke_test.js
+python tests/test_server.py
+
+# E2E
+export PLANNER_DB_PATH="$(mktemp -d)/verify.db" PLANNER_DISABLE_AI=1
+python -m uvicorn server.main:app --port 8123 &
+python tests/verify_v3.py
 ```
 
 `PLANNER_DISABLE_AI=1` を付けると、キーがあっても Claude API を呼ばない（テストで課金が発生しないようにするため）。
@@ -188,6 +204,8 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r server\requirements.txt
 ```
+
+macOS / Linux では `python3 -m venv .venv && source .venv/bin/activate && pip install -r server/requirements.txt`。
 
 ### 2. API キー（どちらも任意）
 
