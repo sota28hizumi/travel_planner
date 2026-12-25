@@ -63,6 +63,7 @@
 | 🚃 **移動時間と交通費** | Google Routes API で徒歩・車の実所要時間を取得。電車・バスは距離ベースで概算 |
 | 🧭 **旅行中の「いま／つぎ」（スマホ）** | 旅の期間中にスマホで開くと、いまの予定・つぎの場所を細いバー1本で表示し、Google マップの経路をすぐ開ける。日程は時刻表のような一覧になり、計画用のメニュー・候補リスト・編集はボタンで開く。日本時間で判定し、サーバーや API キーがなくても動く。PC・タブレット（幅768px以上）は計画用の画面のまま |
 | ☀️ **天気予報** | Open-Meteo から各日の天気を取得し、その日の日程に表示 |
+| 🖼️ **旅の思い出（写真・動画・ひとこと）** | 旅のあと、写真と動画をまとめて入れると、撮影場所（GPS）と時刻を日程と照らして立ち寄り先ごとに振り分ける。路線図に見立てた見出しへドラッグして直せる。場所ごとにひとことを書き、地図でも見られる |
 | 📒 **行った場所の記録（履歴DB）** | 旅を終えると訪れた店舗情報が蓄積され、次の旅で再検索せずに候補へ戻せる |
 | 📱 **スマホ対応・PWA** | レスポンシブ対応。ホーム画面に追加してアプリのように使える |
 
@@ -81,7 +82,7 @@
 4. **AI の旅程案** — 3 案から 1 つ選ぶと決定。「仲間に投票してもらう」「作り直す」「自分で組む」も選べる
 5. **計画画面** — 候補リスト／日程タイムライン／地図の 3 ペインで、並び替え・滞在時間・費用を調整
 6. **旅行中** — スマホで開くと、計画画面の上に「いま／つぎ」が出る。つぎの場所への経路は Google マップで開く
-7. **旅のあと** — 訪れた場所が履歴DBに記録され、次の旅の候補として使える
+7. **旅のあと** — 「旅を完了して記録」を押すと「思い出」が開く。写真をまとめて入れて振り分けを確かめ、ひとことを書く。訪れた場所は履歴DBに記録され、次の旅の候補として使える
 
 変更は自動保存され、ホームの「これまでの旅」から何度でも開き直せます。
 
@@ -110,6 +111,7 @@
  │  ├ app.js       日程・費用・検索UI        │                    │
  │  ├ map.js       地図アダプタ ─────────────┼──▶ Google Maps / Places / Routes
  │  │              (Google / Leaflet 切替)  │      または OpenStreetMap
+ │  ├ memories.js  写真の振り分け・思い出    │
  │  ├ weather.js ───────────────────────────┼──▶ Open-Meteo
  │  └ api.js       サーバー有無を判定        │
  └──────────────────┬───────────────────────┘                    │
@@ -120,7 +122,8 @@
  │  /api/projects/{id}/wishes・proposals・vote・qr.svg     /api/history  履歴DB    │
  │                                                                                │
  │  ai.py ── Claude API（構造化出力）──失敗・キーなし──▶ ルールベース生成           │
- │  db.py ── SQLite（projects / wishes / proposals / votes / history_*）           │
+ │  db.py ── SQLite（projects / wishes / proposals / votes / history_* / media …） │
+ │  media.py ── 写真の縮小・EXIF・ffmpeg ──▶ data/media/（控えだけを保存）          │
  └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -163,8 +166,9 @@ API キーはリポジトリに含めず、`js/config.js` と `server/.env` は 
 
 | 種類 | 内容 | 件数 |
 |---|---|---|
-| ロジック単体テスト | `tests/smoke_test.js` — DOM スタブ上で日程計算・時刻計算・費用計算・状態管理・旅行中ビューの時刻判定を検証 | 359 |
+| ロジック単体テスト | `tests/smoke_test.js` — DOM スタブ上で日程計算・時刻計算・費用計算・状態管理・旅行中ビューの時刻判定・写真の振り分けを検証 | 378 |
 | API テスト | `tests/test_server.py` — 一時 DB で旅の CRUD・絵馬・旅程案・投票・履歴 API を検証 | 49 |
+| 思い出の API テスト | `tests/test_memories.py` — 写真・動画をその場で生成し、撮影情報の読み取り、位置情報の除去、振り分けの保存、前の版の DB の引き継ぎを検証 | 42 |
 | 画面の E2E 検証 | `tests/verify_v3.py` — Playwright で一連の画面操作を実行し、PC・スマホ幅のスクリーンショットを取得 | 52 |
 
 ロジック単体テストと API テストは、PR を出したときと main に取り込んだときに GitHub Actions が自動で実行します（`.github/workflows/test.yml`）。E2E は手元で実行します。
@@ -172,6 +176,7 @@ API キーはリポジトリに含めず、`js/config.js` と `server/.env` は 
 ```powershell
 node tests\smoke_test.js
 python tests\test_server.py
+python tests\test_memories.py
 
 # E2E：一時DB・AI無効でサーバーを起動してから実行
 $env:PLANNER_DB_PATH="$env:TEMP\verify.db"; $env:PLANNER_DISABLE_AI="1"
@@ -184,6 +189,7 @@ macOS / Linux では次のように実行します。
 ```bash
 node tests/smoke_test.js
 python tests/test_server.py
+python tests/test_memories.py
 
 # E2E
 export PLANNER_DB_PATH="$(mktemp -d)/verify.db" PLANNER_DISABLE_AI=1
@@ -230,7 +236,13 @@ python -m uvicorn server.main:app --host 0.0.0.0 --port 8000
 http://localhost:8000 を開きます。同じ Wi-Fi のスマホからは `http://<PCのIPアドレス>:8000` でアクセスでき、共有リンク・QR もこの IP で作られます。
 外出先の人と共有する場合は、トンネル等で公開した URL を環境変数 `PLANNER_PUBLIC_URL` に設定します。
 
-サーバーなしで `index.html` を直接開いても、計画機能はローカル保存モードで動きます（共有・投票・履歴DBは使えません）。
+サーバーなしで `index.html` を直接開いても、計画機能はローカル保存モードで動きます（共有・投票・履歴DB・思い出は使えません）。
+
+### 写真の保存場所と注意
+
+- 写真と動画は、サーバーを動かしている PC の `data/media/` に保存されます（`.gitignore` 済み）。残るのは長辺 2048px の控えだけなので、**元の写真は消さないでください**
+- 控えの画像からは撮影場所（GPS）と撮影情報を消しています。撮影場所は、振り分けと地図のために `data/planner.db` にだけ残ります
+- **ログイン機能がないため、インターネットに公開しないでください。** 同じ Wi-Fi にいる人は誰でも写真を見られます。`PLANNER_PUBLIC_URL` を設定すると、写真の機能は自動で止まります
 
 ## ディレクトリ構成
 
@@ -244,6 +256,7 @@ travel_planner/
 │  ├─ tokens.css         # デザイントークンと共用部品
 │  ├─ style.css          # 本体画面
 │  ├─ trip.css           # 旅行中ビュー（スマホの幅だけ）
+│  ├─ memories.css       # 思い出
 │  └─ share.css          # 参加者ページ
 ├─ js/
 │  ├─ config.example.js  # APIキー設定のひな形（config.js にコピーして使う）
@@ -256,12 +269,15 @@ travel_planner/
 │  ├─ wizard.js          # 新しい旅のウィザード
 │  ├─ history.js         # 履歴DB
 │  ├─ trip.js            # 旅行中ビュー（いま／つぎ）
+│  ├─ memories.js        # 思い出（写真の振り分け・アルバム・ひとこと）
 │  ├─ share.js           # 参加者ページ
 │  └─ app.js             # 計画本体（状態・タイムライン・検索UI）
 ├─ server/
 │  ├─ main.py            # FastAPI（API・静的配信・QR）
 │  ├─ db.py              # SQLite スキーマ
 │  ├─ ai.py              # 旅程案生成（Claude API／ルールベース）
+│  ├─ memories.py        # 思い出の API（写真・動画・ひとこと）
+│  ├─ media.py           # 写真の縮小・撮影情報の読み取り・ffmpeg
 │  ├─ requirements.txt
 │  └─ .env.example       # 環境変数のひな形
 ├─ docs/                 # 企画書・README用画像
@@ -278,7 +294,7 @@ travel_planner/
 
 ### 今後追加したい機能：旅の記録
 
-今のたびえまは「旅の前」（希望を集めて計画する）が中心です。これを「旅の後」まで広げ、**計画した旅程をそのまま思い出の記録に育てられる** ようにしたいと考えています（構想段階・未実装）。
+「旅の前」（希望を集めて計画する）だけでなく「旅の後」まで広げ、**計画した旅程をそのまま思い出の記録に育てられる** ようにする構想です。写真の振り分けとひとことは試作版が入りました。仲間が共有リンクから書き込む機能と、画像認識での振り分けは未実装です。
 
 | 機能 | 内容 |
 |---|---|
