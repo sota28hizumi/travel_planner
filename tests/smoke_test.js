@@ -47,6 +47,7 @@ vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/data.js"), "utf8"), sandb
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/weather.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/trip.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/memories.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/movie.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(APP_DIR, "js/app.js"), "utf8"), sandbox);
 
 // ---- テスト ----
@@ -1061,6 +1062,16 @@ assert("場所ごとにまとまる", run("memG.days[0].places[0].media[0].id") 
 assert("日程から消えた場所の写真も、見失わない", run("memG.unknown.map((m) => m.id).join()") === "c,d");
 assert("旅の日付の表記", run("Memories.dateSpan(memState)") === "2026年10月10日 – 10月12日" && run("Memories.dayLabel(memState, 1)") === "2日目　10/11（日）");
 assert("行き先名はスタンプの中でもエスケープされる", run(`Memories.stampSvg("<b>x", "2026-10-10")`).includes("&lt;b&gt;x"));
+
+// ---- 動画 ----
+run(`var mvTrip = Movie.tripPayload(memState, "秋の京都", 18);`);
+assert("動画に渡す日付・スタンプ・まとめ", run("mvTrip.dates") === "2026年10月10日 – 10月12日" && run("mvTrip.stampDate") === "2026.10.10" && run("mvTrip.facts") === "3日間　7か所　写真と動画18");
+assert("動画に渡す場所は、日ごとに宿・移動中までの順", run("mvTrip.places.filter((p) => p.day === 0).map((p) => p.key).join()") === "i-kyoto-2,i-kyoto-5,i-kyoto-7,i-kyoto-8,hotel:0,day:0");
+assert("日ごとの地図には、宿を除いた場所だけ", run("mvTrip.days[0].points.map((p) => p.order).join()") === "1,2,3,4" && run("mvTrip.days[1].label") === "2日目　10/11（日）");
+run(`var mvList = [{ type: "title" }, { type: "photo", place: "A" }, { type: "photo", place: "B" }, { type: "end" }];`);
+assert("表紙と結びは並べ替えで動かない", run("Movie.moveScene(mvList, 1, -1)") === 1 && run("Movie.moveScene(mvList, 2, 1)") === 2 && run("mvList[0].type + mvList[3].type") === "titleend");
+assert("写真を1つ後ろへ動かせる", run("Movie.moveScene(mvList, 1, 1)") === 2 && run("mvList[1].place") === "B");
+assert("足した写真は同じ場所のあと、なければ結びの前", run('Movie.insertAt(mvList, "B")') === 2 && run('Movie.insertAt(mvList, "Z")') === 3 && run('Movie.insertAt(mvList, "")') === 3);
 run("state = stateBefore;");
 
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
