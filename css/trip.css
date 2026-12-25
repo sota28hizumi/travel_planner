@@ -297,6 +297,6 @@ body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」
   .trip-table .is-past td, .trip-table .is-past .tt-name { color: var(--ink-2); font-weight: 500; }
   .trip-table .is-past .tt-order { background: var(--tetsu-soft); color: var(--tetsu-2); }
   .trip-table .tt-stop.is-now .tt-order { background: var(--shu); border-radius: 3px; }
-  .trip-table .tt-stop.is-now .tt-time { color: var(--shu-2); }
+  .trip-table .tt-stop.is-now .tt-time, .trip-table .tt-hotel.is-now .tt-time, .trip-table .tt-hotel.is-now .tt-rail .material-symbols-outlined { color: var(--shu-2); }
   .tt-now { margin-left: 10px; color: var(--shu-2); }
 }

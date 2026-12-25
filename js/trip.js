@@ -19,8 +19,8 @@ const TripNow = (() => {
   }
 
   // ---------- 計画 → 立ち寄り先の列 ----------
-  // 往路の到着点・スポット・復路を、訪れる順に1本の列へ並べる。
-  // { kind: "spot"|"gateway"|"home", dayIdx, name, lat, lng, placeId, leave, arrive, depart, by: { label, icon, gmode } }
+  // 往路の到着点・スポット・その夜の宿・復路を、訪れる順に1本の列へ並べる。
+  // { kind: "spot"|"gateway"|"hotel"|"home", dayIdx, name, lat, lng, placeId, leave, arrive, depart, by: { label, icon, gmode } }
   //   leave … ここへ向けて前の場所を出る時刻　spot のときは spotId, order（訪問順）, stay, cost も持つ
   function buildStops(s) {
     const stops = [];
@@ -53,6 +53,17 @@ const TripNow = (() => {
         });
         cur = base + t.depart;
       });
+      // その夜の宿：計画には宿までの移動がないので、スポット間と同じ概算で出す（by.approx。費用の合計には入っていないので料金は出さない）
+      const prev = stops[stops.length - 1];
+      if (di < last && day.hotel && prev && prev.dayIdx === di) {
+        const mode = defaultTravelMode(prev, day.hotel);
+        const min = estimateModeOption(mode, prev, day.hotel).min;
+        stops.push(Object.assign(hotelPlace(day.hotel), {
+          dayIdx: di, cost: day.hotel.price, leave: cur, arrive: cur + min, depart: cur + min,
+          by: { label: TRAVEL_MODES[mode].label, icon: TRAVEL_MODES[mode].icon, gmode: mode === "walk" ? "walking" : "transit", approx: true }
+        }));
+        cur += min;
+      }
       // 復路：駅・空港へ移動 → 出発地へ（日程タイムラインの復路カードと同じ計算）
       if (di === last && ret && stops.length > 0) {
         const at = ret.arrive || {};
@@ -76,6 +87,9 @@ const TripNow = (() => {
     });
     return stops;
   }
+  function hotelPlace(h) {
+    return { kind: "hotel", name: h.name, lat: h.lat, lng: h.lng, placeId: h.placeId };
+  }
   function transportLabel(t, isReturn) {
     const legs = (t.legs || []).map((l) => l.method);
     if (isReturn) legs.reverse();
@@ -97,6 +111,19 @@ const TripNow = (() => {
     const today = Math.floor(now / DAY);
     const i = stops.findIndex((x) => now < x.depart);
     const base = { now, today, dayIdx: Math.min(today, s.days.length - 1), progress: 0 };
+    // その日の予定のあと：宿に着いたら、宿の手前にいた場所を last にする（宿までの経路の出発点）
+    const tonight = (s.days[base.dayIdx] || {}).hotel;
+    const night = (k) => {
+      const planned = stops.some((x) => x.dayIdx === today) || (k >= 0 && stops[k].depart > today * DAY);
+      return Object.assign(base, {
+        phase: planned ? "evening" : "free",
+        here: tonight ? hotelPlace(tonight) : null,
+        last: planned ? stops[k >= 0 && stops[k].kind === "hotel" ? k - 1 : k] : null,
+        next: i === -1 ? null : stops[i]
+      });
+    };
+    // この先に予定がなくても、泊まる夜は宿を出す
+    if (i === -1 && today < s.days.length - 1 && tonight) return night(stops.length - 1);
     if (i === -1) return Object.assign(base, { phase: "done", here: stops[stops.length - 1], next: null, progress: 1 });
 
     const stop = stops[i];
@@ -114,20 +141,13 @@ const TripNow = (() => {
     }
     // ここから先は、次の予定が始まるのを待っている時間
     if (stop.dayIdx === today) return Object.assign(base, { phase: "ready", here: from, next: stop });
-    const hadPlan = stops.some((x) => x.dayIdx === today) || (prev && prev.depart > today * DAY);
-    const hotel = (s.days[Math.min(today, s.days.length - 1)] || {}).hotel;
-    return Object.assign(base, {
-      phase: hadPlan ? "evening" : "free",
-      here: hotel ? { kind: "hotel", name: hotel.name, lat: hotel.lat, lng: hotel.lng, placeId: hotel.placeId } : null,
-      last: hadPlan ? prev : null,
-      next: stop
-    });
+    return night(i - 1);
   }
   // その日の出発点：初日は出発地（自宅）、2日目からは前夜の宿。分からなければ null
   function startPoint(s, dayIdx) {
     if (dayIdx > 0) {
       const h = s.days[dayIdx - 1].hotel;
-      return h ? { kind: "hotel", name: h.name, lat: h.lat, lng: h.lng, placeId: h.placeId } : null;
+      return h ? hotelPlace(h) : null;
     }
     return s.origin ? { kind: "home", name: s.origin.name, lat: s.origin.lat, lng: s.origin.lng } : null;
   }
@@ -164,6 +184,11 @@ const TripNow = (() => {
     return min > 0 ? `あと${fmtDuration(min)}` : "まもなく";
   }
 
+  // 移動の所要時間。宿までは計画にない概算なので「約」を付ける
+  function moveTime(stop) {
+    return (stop.kind === "hotel" ? "約" : "") + fmtDuration(stop.arrive - stop.leave);
+  }
+
   // 表示する文字とリンクを決める（描画はこの結果を並べるだけ）
   // bar はスマホの細いバーに出す1行分：{ label, time, verb, name, suffix, left }
   // { phase, focus: "here"|"next", day, here: {label,name,time,text,left}, next: {…,by,icon,dur}|null, progress, go, alt }
@@ -178,47 +203,38 @@ const TripNow = (() => {
       next: null, go: null, alt: null, bar: {}
     };
     if (next) {
-      const far = Math.floor(next.arrive / DAY) !== today;
       v.next = {
-        label: next.kind === "home" ? "帰り先" : "つぎ", name: next.name,
-        time: clock(s, next.arrive, today), text: "着",
-        by: next.by.label, icon: next.by.icon, dur: fmtDuration(next.arrive - next.leave)
+        label: next.kind === "home" ? "帰り先" : next.kind === "hotel" ? "つぎ・今夜の宿" : "つぎ", name: next.name,
+        time: clock(s, next.arrive, today), text: next.kind === "hotel" ? "ごろ着" : "着",
+        by: next.by.label, icon: next.by.icon, dur: moveTime(next)
       };
-      if (phase === "moving") {
-        v.focus = "next";
-        v.next.left = remain(next.arrive - now);
-        v.bar = { time: v.next.time, verb: "着", name: next.name, left: v.next.left };
-        v.here = { label: "", name: here ? here.name : "", time: "", text: here ? "から移動中" : "移動中" };
-      } else if (phase === "staying") {
-        v.here.time = clock(s, here.depart, today);
-        v.here.text = "に出発";
-        v.here.left = remain(here.depart - now);
-        v.bar = { time: v.here.time, verb: "発", name: next.name, suffix: "へ", left: v.here.left };
-      } else if (phase === "ready") {
-        v.here = { label: here ? "出発前" : "", name: here ? here.name : "出発前", message: !here, time: clock(s, next.leave, today), text: "に出発", left: remain(next.leave - now) };
-        v.bar = { time: v.here.time, verb: "発", name: next.name, suffix: "へ", left: v.here.left };
-      } else {
-        // evening / free：次の予定は明日以降
-        v.here = here
-          ? { label: phase === "evening" ? "今日の予定は終わり・今夜の宿" : "今日は予定なし・今夜の宿", name: here.name, time: "", text: "" }
-          : { label: "", message: true, name: phase === "evening" ? "今日の予定は終わりです" : "今日の予定は入っていません", time: "", text: "" };
+    }
+    if (phase === "evening" || phase === "free") {
+      // 次の予定は明日以降（この先に予定がなければ next は null）
+      v.here = here
+        ? { label: phase === "evening" ? "今日の予定は終わり・今夜の宿" : "今日は予定なし・今夜の宿", name: here.name, time: "", text: "" }
+        : { label: "", message: true, name: phase === "evening" ? "今日の予定は終わりです" : "今日の予定は入っていません", time: "", text: "" };
+      if (next) {
         v.here.time = clock(s, next.leave, today);
         v.here.text = "に出発";
-        if (far) v.next.label = "つぎの予定";
-        v.bar = phase === "free" ? { label: "今日は予定なし", time: v.here.time, verb: "発" }
-          : here ? { label: "今夜の宿", name: here.name }
-          : { time: v.here.time, verb: "発", name: next.name, suffix: "へ" };
+        if (Math.floor(next.arrive / DAY) !== today) v.next.label = "つぎの予定";
       }
-      // 夜は宿まで、それ以外は次の場所までの経路
-      const goal = phase === "evening" && here ? here : next;
-      const from = phase === "evening" ? at.last : here;
-      if (phase !== "free") {
-        const gmode = goal === next ? next.by.gmode : "transit";
-        const go = routeUrl(null, goal, gmode);
-        if (go) v.go = { href: go, name: goal.name };
-        const alt = from && routeUrl(from, goal, gmode);
-        if (alt) v.alt = { href: alt, name: from.name };
-      }
+      v.bar = phase === "free" ? Object.assign({ label: "今日は予定なし" }, next && { time: v.here.time, verb: "発" })
+        : here ? { label: "今夜の宿", name: here.name }
+        : { time: v.here.time, verb: "発", name: next.name, suffix: "へ" };
+    } else if (next && phase === "moving") {
+      v.focus = "next";
+      v.next.left = remain(next.arrive - now);
+      v.bar = { time: v.next.time, verb: v.next.text, name: next.name, left: v.next.left };
+      v.here = { label: "", name: here ? here.name : "", time: "", text: here ? "から移動中" : "移動中" };
+    } else if (next && phase === "staying") {
+      v.here.time = clock(s, here.depart, today);
+      v.here.text = "に出発";
+      v.here.left = remain(here.depart - now);
+      v.bar = { time: v.here.time, verb: "発", name: next.name, suffix: "へ", left: v.here.left };
+    } else if (next) { // ready
+      v.here = { label: here ? "出発前" : "", name: here ? here.name : "出発前", message: !here, time: clock(s, next.leave, today), text: "に出発", left: remain(next.leave - now) };
+      v.bar = { time: v.here.time, verb: "発", name: next.name, suffix: "へ", left: v.here.left };
     } else if (phase === "staying") {
       v.here.time = clock(s, here.depart, today);
       v.here.text = "まで";
@@ -227,6 +243,17 @@ const TripNow = (() => {
     } else {
       v.here = { label: `${s.days.length}日間の旅`, message: true, name: "予定はすべて終わりました", time: "", text: "" };
       v.bar = { label: "予定はすべて終わりました" };
+    }
+    // 経路：夜は宿まで、それ以外は次の場所まで。予定のない日と旅の終わりには出さない
+    const night = phase === "evening" && here;
+    const goal = night ? here : phase === "free" ? null : next;
+    if (goal) {
+      const from = phase === "evening" ? at.last : here;
+      const gmode = night ? "transit" : next.by.gmode;
+      const go = routeUrl(null, goal, gmode);
+      if (go) v.go = { href: go, name: goal.name };
+      const alt = from && routeUrl(from, goal, gmode);
+      if (alt) v.alt = { href: alt, name: from.name };
     }
     return v;
   }
@@ -244,9 +271,10 @@ const TripNow = (() => {
     }
     stops.forEach((x) => {
       rows.push({
-        type: "move", icon: x.by.icon, label: x.by.via || x.by.label, dur: fmtDuration(x.arrive - x.leave),
+        type: "move", icon: x.by.icon, label: x.by.via || x.by.label, dur: moveTime(x),
         price: x.by.price ? `${x.by.approx ? "約" : ""}${yen(Number(x.by.price))}` : "", when: when(x.leave, x.arrive)
       });
+      if (x.kind === "hotel") { rows.push(hotelRow(x, time(x.arrive), when(x.arrive, Math.max(x.arrive, (dayIdx + 1) * DAY)))); return; }
       rows.push({
         type: "stop", kind: x.kind, time: time(x.arrive), name: x.name, spotId: x.spotId || null, order: x.order || null,
         stay: x.kind === "spot" ? `${Number(x.stay) || 0}分` : "",
@@ -255,8 +283,11 @@ const TripNow = (() => {
       });
     });
     const hotel = dayIdx < s.days.length - 1 ? s.days[dayIdx].hotel : null;
-    if (hotel) rows.push({ type: "hotel", name: hotel.name, cost: hotel.price == null ? "未定" : yen(Number(hotel.price) || 0), when: "" });
+    if (hotel && stops.length === 0) rows.push(hotelRow({ name: hotel.name, cost: hotel.price }, "", ""));
     return rows;
+  }
+  function hotelRow(h, time, when) {
+    return { type: "hotel", time, name: h.name, cost: h.cost == null ? "未定" : yen(Number(h.cost) || 0), when };
   }
 
   // ---------- 現在時刻 ----------
