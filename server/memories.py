@@ -219,6 +219,7 @@ def delete_media(mid: str):
     with db.connect() as con:
         row = get_media(con, mid)
         con.execute("DELETE FROM media WHERE id = ?", (mid,))
+        con.execute("DELETE FROM ai_cuts WHERE media_id = ?", (mid,))
     media.remove_files(row["project_id"], mid)
     return {"ok": True}
 
@@ -265,5 +266,5 @@ def serve_media(mid: str, size: str):
 
 # ---------- 旅の削除 ----------
 def delete_project_data(con, pid: str) -> None:
-    for t in ("media", "memory_notes"):
+    for t in ("media", "memory_notes", "movie_outlines", "movies", "ai_cuts"):
         con.execute(f"DELETE FROM {t} WHERE project_id = ?", (pid,))

@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, db, media, memories
+from . import ai, db, media, memories, movie_api
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -28,6 +28,7 @@ app.add_middleware(
 
 db.init_db()
 app.include_router(memories.router)  # 写真・動画・ひとこと
+app.include_router(movie_api.router)  # 写真から作る動画
 
 
 @app.middleware("http")
