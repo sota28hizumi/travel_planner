@@ -996,6 +996,15 @@ assert("一覧に順番・到着時刻・滞在・費用が出る", tr[2].order 
 assert("一覧で済んだ予定といまの予定が分かる", tr.map((r) => r.when).join() === "past,past,now,,,,");
 assert("移動中は移動の行がいまになる", rows(0, "2026-10-10T11:10").map((r) => r.when).join() === "past,past,past,now,,,");
 assert("宿に着いたら宿がいまになり、翌日は済んだ扱い", rows(0, "2026-10-10T21:00")[6].when === "now" && rows(0, "2026-10-11T09:00")[6].when === "past");
+// 済んだ予定を畳む
+const fold = (day, jst, s) => run(`JSON.parse(JSON.stringify((() => { const f = TripNow.foldPast(TripNow.dayRows(${s || "tripState"}, ${day}, TripNow.tripMinute("2026-10-10", Date.parse("${jst}:00+09:00")))); return [f.count, f.past.length, f.rest.map((r) => r.type).join()]; })()))`).join("/");
+assert("1件目の滞在中は、まだ畳まない", fold(0, "2026-10-10T10:15") === "0/0/start,move,stop,move,stop,move,hotel");
+assert("1件目を出たら1件畳み、いまの移動から残す", fold(0, "2026-10-10T11:10") === "1/3/move,stop,move,hotel");
+assert("2件目に着いたら、そこまでの移動も畳む", fold(0, "2026-10-10T11:20") === "1/4/stop,move,hotel");
+assert("宿に着いたら、宿だけ残す", fold(0, "2026-10-10T21:00") === "2/6/hotel");
+assert("終わった日は全部畳む", fold(0, "2026-10-11T09:00") === "2/7/");
+assert("駅に着いただけでは畳まず、件数にも数えない", fold(0, "2026-10-10T10:30", "tripRound").startsWith("0/0/") && fold(0, "2026-10-10T12:25", "tripRound").startsWith("1/"));
+assert("まだ来ていない日は畳まない", fold(2, "2026-10-10T21:00") === "0/0/start,move,stop");
 assert("スポットのない日は宿だけの一覧", rows(1, null, "tripTail").map((r) => r.type + r.time).join() === "hotel");
 assert("別の日の一覧にはいまが付かない", rows(2, "2026-10-10T10:15").every((r) => r.when === ""));
 assert("2日目以降の時刻もその日の時刻で出る", rows(2)[2].time === "10:15");
@@ -1015,6 +1024,7 @@ run(`
   TripNow.render();
 `);
 assert("今日からの旅なら表示される", run("document.getElementById('trip-now').hidden") === false);
+assert("済んだ予定がなければ、畳む行を出さない", !run("document.getElementById('trip-table').innerHTML").includes("tt-fold"));
 assert("一覧のスポット名もエスケープされる", run("document.getElementById('trip-table').innerHTML").includes("&lt;b&gt;悪い名前") && !run("document.getElementById('trip-table').innerHTML").includes("<b>悪い名前"));
 assert("スポット名はエスケープされる", run("document.getElementById('trip-now').innerHTML").includes("&lt;b&gt;悪い名前") && !run("document.getElementById('trip-now').innerHTML").includes("<b>悪い名前"));
 const shown = () => run(`JSON.parse(JSON.stringify([!document.getElementById("trip-now").hidden, !document.getElementById("trip-table").hidden, document.getElementById("trip-now").innerHTML !== ""]))`).join();
