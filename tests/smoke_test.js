@@ -1074,8 +1074,10 @@ assert("旅の日付の表記", run("Memories.dateSpan(memState)") === "2026年1
 assert("行き先名はスタンプの中でもエスケープされる", run(`Memories.stampSvg("<b>x", "2026-10-10")`).includes("&lt;b&gt;x"));
 
 // ---- 動画 ----
-run(`var mvTrip = Movie.tripPayload(memState, "秋の京都", 18);`);
-assert("動画に渡す日付・スタンプ・まとめ", run("mvTrip.dates") === "2026年10月10日 – 10月12日" && run("mvTrip.stampDate") === "2026.10.10" && run("mvTrip.facts") === "3日間　7か所　写真と動画18");
+run(`var mvTrip = Movie.tripPayload(memState, "秋の京都");`);
+assert("動画に渡す日付・スタンプ・まとめ", run("mvTrip.dates") === "2026年10月10日 – 10月12日" && run("mvTrip.stampDate") === "2026.10.10" && run("mvTrip.facts") === "3日間　7か所");
+run(`var mvOld = [{ type: "title" }, { type: "photo", caption: "そのまま" }, { type: "end", caption: "感想", facts: "2日間　6か所　写真と動画9" }];`);
+assert("前の版の構成からも写真の数を消し、ほかは残す", run("Movie.dropCount(mvOld)") === true && run("mvOld[2].facts + mvOld[2].caption + mvOld[1].caption") === "2日間　6か所感想そのまま" && run("Movie.dropCount(mvOld)") === false);
 assert("動画に渡す場所は、日ごとに宿・移動中までの順", run("mvTrip.places.filter((p) => p.day === 0).map((p) => p.key).join()") === "i-kyoto-2,i-kyoto-5,i-kyoto-7,i-kyoto-8,hotel:0,day:0");
 assert("日ごとの地図には、宿を除いた場所だけ", run("mvTrip.days[0].points.map((p) => p.order).join()") === "1,2,3,4" && run("mvTrip.days[1].label") === "2日目　10/11（日）");
 run(`var mvList = [{ type: "title" }, { type: "photo", place: "A" }, { type: "photo", place: "B" }, { type: "end" }];`);
