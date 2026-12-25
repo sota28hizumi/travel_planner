@@ -1663,6 +1663,7 @@ body.hero-open, body.wizard-open { overflow: hidden; }
 @media (max-width: 767px) {
   .app-header { padding: 10px 14px; gap: 8px 10px; }
   .brand-name { display: none; }
+  .save-area { margin-bottom: 6px; } /* 下の行と保存状態の文字がくっつかないように */
   /* 1行目＝ブランド＋旅の名前＋スタンプ、2行目＝モードタブ、3行目＝検索条件＋メニュー */
   .project-title { order: 1; flex: 1 1 0; min-width: 0; }
   .project-name { flex: 1 1 0; font-size: 1rem; }
@@ -1721,9 +1722,22 @@ body.hero-open, body.wizard-open { overflow: hidden; }
 /* ============================================================
    保存ボタン・保存状態（ヘッダー）
    ============================================================ */
-.save-area { display: flex; align-items: center; gap: 8px; }
-.save-status { font-size: 0.72rem; color: var(--ink-2); white-space: nowrap; font-family: var(--font-num); }
-.save-status:empty { display: none; }
+/* 保存状態はボタンの真下に重ねて置く。文字の長さは保存のたびに変わるので、
+   横に並べるとヘッダーが折り返し、下の画面ごと上下に動いてしまう */
+.save-area { position: relative; }
+.save-status {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 1px;
+  font-size: 0.66rem;
+  line-height: 1.2;
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-family: var(--font-num);
+  pointer-events: none;
+}
 .save-status.is-dirty { color: var(--yamabuki-text); }
 .save-status.is-error { color: var(--danger); }
 
