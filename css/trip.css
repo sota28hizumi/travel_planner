@@ -215,7 +215,7 @@
     background-image: var(--rail);
   }
   .tt-start .tt-rail { background-image: linear-gradient(to bottom, var(--card) 50%, transparent 50%), var(--rail); }
-  .trip-table tr:last-child .tt-rail { background-image: linear-gradient(to top, var(--card) 50%, transparent 50%), var(--rail); }
+  .trip-table tbody:last-child tr:last-child .tt-rail { background-image: linear-gradient(to top, var(--card) 50%, transparent 50%), var(--rail); }
   .tt-order {
     display: block;
     width: 22px;
@@ -250,6 +250,26 @@
   .tt-move td:last-child { padding-left: 10px; }
   .tt-move .material-symbols-outlined { font-size: 15px; margin-right: 4px; vertical-align: -3px; }
   .tt-empty { padding: 18px 0 !important; color: var(--ink-2); }
+  /* 済んだ予定は1行に畳み、押したときだけ開く。畳んでいる間は、次の行へ路線をつなぐ */
+  .trip-table .tt-fold .tt-rail { background-image: none; }
+  .trip-table .tt-fold.has-next:not(.is-open) .tt-rail { background-image: linear-gradient(to bottom, var(--card) 50%, transparent 50%), var(--rail); }
+  .tt-fold .tt-rail .material-symbols-outlined { background: var(--card); color: var(--ink-2); font-size: 18px; }
+  .tt-fold-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 0 0 10px;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 0.88rem;
+    color: var(--ink-2);
+  }
+  .tt-fold-btn b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tt-fold-btn .material-symbols-outlined { font-size: 24px; }
+  .tt-fold.is-open .tt-fold-btn .material-symbols-outlined { transform: rotate(180deg); }
   /* 済んだ予定は薄墨に、いまの予定は朱に */
   .trip-table .is-past td, .trip-table .is-past .tt-name { color: var(--ink-2); font-weight: 500; }
   .trip-table .is-past .tt-order { background: var(--tetsu-soft); color: var(--tetsu-2); }

@@ -287,6 +287,14 @@ const TripNow = (() => {
     if (hotel && stops.length === 0) rows.push(hotelRow({ name: hotel.name, cost: hotel.price }, "", ""));
     return rows;
   }
+  // 済んだ予定は畳む。先頭から続く「済み」の行と、残りの行に分ける
+  // count は畳んだ中のスポットの数（駅・空港は数えない。残りの先頭の番号と合う）。まだ1つも済んでいなければ畳まない
+  function foldPast(rows) {
+    const i = rows.findIndex((r) => r.when !== "past");
+    const past = i === -1 ? rows : rows.slice(0, i);
+    const count = past.filter((r) => r.order).length;
+    return count > 0 ? { past, rest: rows.slice(past.length), count } : { past: [], rest: rows, count: 0 };
+  }
   function hotelRow(h, time, when) {
     return { type: "hotel", time, name: h.name, cost: h.cost == null ? "未定" : yen(Number(h.cost) || 0), when };
   }
@@ -310,6 +318,7 @@ const TripNow = (() => {
   // いま使わないものを閉じておく
   //   sign … いま／つぎの詳しい表示　menu … 保存・画面の切り替え・行き先と日付　spots … 候補リスト　edit … 日程の編集
   const open = { sign: false, menu: false, spots: false, edit: false };
+  let pastDay = null;   // 済んだ予定を開いている日（1日分だけ。日を切り替えると畳んだ状態に戻る）
   let seenState = null; // 直前に描いた旅。別の旅を開いたら、また閉じた状態から始める
   let wasOn = false;    // 直前に旅行中だったか（画面の幅は問わない）
   let toToday = false;  // 旅を開いてから、まだスマホの幅で描いていない（描くときに今日の日程を出す）
@@ -336,6 +345,7 @@ const TripNow = (() => {
       seenState = state;
       shownDay = null;
       toToday = true;
+      pastDay = null;
       open.sign = open.menu = open.spots = open.edit = false;
     } else if (v && !wasOn && fromTimer !== true) {
       // 計画している途中で旅行中になった（当日の旅にスポットを足した等）：作業中の欄は閉じない
@@ -406,17 +416,45 @@ const TripNow = (() => {
   function drawTable(now) {
     const table = document.getElementById("trip-table");
     if (!table) return;
+    if (pastDay !== state.activeDay) pastDay = null;
     const markup = now == null ? "" : tableHtml(dayRows(state, state.activeDay, now));
-    if (markup === drawnTable) return;
-    drawnTable = markup;
-    table.hidden = !markup;
-    table.innerHTML = markup;
-    table.querySelectorAll("button[data-spot]").forEach((b) => { b.onclick = () => openSpotDetail(b.dataset.spot); });
-    const hotel = table.querySelector("button[data-hotel]");
-    if (hotel) hotel.onclick = () => openHotelDetail(state.days[state.activeDay].hotel);
+    if (markup !== drawnTable) {
+      drawnTable = markup;
+      const focused = table.contains && table.contains(document.activeElement) ? document.activeElement.dataset.tt : null;
+      table.hidden = !markup;
+      table.innerHTML = markup;
+      table.querySelectorAll("button[data-spot]").forEach((b) => { b.onclick = () => openSpotDetail(b.dataset.spot); });
+      const hotel = table.querySelector("button[data-hotel]");
+      if (hotel) hotel.onclick = () => openHotelDetail(state.days[state.activeDay].hotel);
+      const fold = table.querySelector(".tt-fold-btn");
+      if (fold) fold.onclick = () => { pastDay = pastDay === null ? state.activeDay : null; showPast(table); };
+      showPast(table);
+      if (focused) { // 時間が進んで行が作り直されても、キーボードの位置を失わない。畳まれた行にいたら開くボタンへ
+        const same = Array.from(table.querySelectorAll("button")).find((b) => b.dataset.tt === focused);
+        const to = same && !same.closest("[hidden]") ? same : fold;
+        if (to) to.focus({ preventScroll: true });
+      }
+    } else showPast(table);
+  }
+  // 開閉は行を作り直さずに切り替える（読み上げソフトに、同じボタンの状態の変化として伝わる）
+  function showPast(table) {
+    const fold = table.querySelector(".tt-fold");
+    if (!fold) return;
+    const on = pastDay !== null;
+    fold.classList.toggle("is-open", on);
+    fold.querySelector("button").setAttribute("aria-expanded", String(on));
+    table.querySelector("#trip-past").hidden = !on;
   }
   function tableHtml(rows) {
-    const body = rows.map((r) => {
+    const { past, rest, count } = foldPast(rows);
+    const label = rest.length ? "済んだ予定" : "この日の予定はすべて済みました";
+    return `<thead><tr><th scope="col">到着</th><th></th><th scope="col">行き先</th><th scope="col" class="tt-num">滞在</th><th scope="col" class="tt-num">費用</th></tr></thead>`
+      + (count ? `<tbody><tr class="tt-fold${rest.length ? " has-next" : ""}"><td></td><td class="tt-rail">${icon("check")}</td><td colspan="3"><button type="button" class="tt-fold-btn" data-tt="past" aria-expanded="false" aria-controls="trip-past"><span>${label} <b>${count}件</b></span>${icon("expand_more")}</button></td></tr></tbody>`
+        + `<tbody id="trip-past" hidden>${rowsHtml(past)}</tbody>` : "")
+      + (rest.length || !count ? `<tbody>${rowsHtml(rest) || '<tr><td colspan="5" class="tt-empty">この日の予定はまだありません</td></tr>'}</tbody>` : "");
+  }
+  function rowsHtml(rows) {
+    return rows.map((r) => {
       const cls = `tt-${r.type}${r.when ? ` is-${r.when}` : ""}`;
       if (r.type === "move") {
         const note = [r.label, r.dur, r.price].filter(Boolean).map(escapeHtml).join("　");
@@ -424,15 +462,13 @@ const TripNow = (() => {
       }
       const mark = r.order ? `<span class="tt-order">${r.order}</span>` : r.type === "hotel" ? icon("hotel") : '<span class="tt-dot"></span>';
       const name = r.spotId
-        ? `<button type="button" class="tt-name" data-spot="${escapeHtml(r.spotId)}"><span>${escapeHtml(r.name)}</span></button>`
-        : r.type === "hotel" ? `<button type="button" class="tt-name" data-hotel><span>${escapeHtml(r.name)}</span></button>`
+        ? `<button type="button" class="tt-name" data-spot="${escapeHtml(r.spotId)}" data-tt="${r.order}"><span>${escapeHtml(r.name)}</span></button>`
+        : r.type === "hotel" ? `<button type="button" class="tt-name" data-hotel data-tt="hotel"><span>${escapeHtml(r.name)}</span></button>`
         : `<span class="tt-name">${escapeHtml(r.name)}</span>`;
       return `<tr class="${cls}"><td class="tt-time">${escapeHtml(r.time || "")}</td><td class="tt-rail">${mark}</td>`
         + (r.stay ? `<td>${name}</td><td class="tt-num">${escapeHtml(r.stay)}</td>` : `<td colspan="2">${name}</td>`)
         + `<td class="tt-num">${escapeHtml(r.cost || "")}</td></tr>`;
     }).join("");
-    return `<thead><tr><th scope="col">到着</th><th></th><th scope="col">行き先</th><th scope="col" class="tt-num">滞在</th><th scope="col" class="tt-num">費用</th></tr></thead>`
-      + `<tbody>${body || '<tr><td colspan="5" class="tt-empty">この日の予定はまだありません</td></tr>'}</tbody>`;
   }
 
   // リンクの中の長い地名は途中で切る（正式な名前は「いま／つぎ」に出ている）
@@ -495,5 +531,5 @@ const TripNow = (() => {
       </div>`;
   }
 
-  return { tripMinute, buildStops, locate, describe, dayRows, routeUrl, render };
+  return { tripMinute, buildStops, locate, describe, dayRows, foldPast, routeUrl, render };
 })();
