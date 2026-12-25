@@ -1,157 +1,19 @@
 /* ============================================================
-   旅行中ビュー：駅名標に見立てた「いま／つぎ」
+   旅行中ビュー：駅名標に見立てた「いま／つぎ」（スマホの幅だけ）
+   - ふだんは細いバー1本。詳しい表示も、計画用の道具も、使うときだけ開く
+     （開閉の状態は trip.js が body と .trip-now に付ける）
    - 鉄色の帯が、いまの場所からつぎの場所までの1区間
    - 朱印「今」が、予定の進みぐあいに合わせて帯の上を動く
    - 旅先で立ったまま片手で見る画面なので、いま必要なほうの地名だけを大きくする
      （滞在中は「いまの場所」、移動中は「つぎの場所」）
+   - 768px 以上は計画用の画面なので、旅行中も何も出さず、何もしまわない
    色・書体は tokens.css のトークンだけを使う
    ============================================================ */
-.trip-now {
-  flex: none;
-  background: var(--card);
-  border-bottom: 1px solid var(--line);
-  padding: 12px 22px 14px;
-}
-body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」「行った場所」では出さない */
-
-.trip-now p { margin: 0; }
-.tn-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; }
-.tn-day { font-family: var(--font-num); font-size: 0.82rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tn-jump {
-  border: none;
-  background: none;
-  padding: 8px 0;
-  font-size: 0.82rem;
-  color: var(--tetsu);
-  text-decoration: underline;
-  text-decoration-color: var(--tetsu-line);
-  text-underline-offset: 4px;
-}
-.tn-jump:hover { text-decoration-color: currentColor; }
-
-/* ---------- 地名：駅名標なので明朝ではなくゴシックの太字 ---------- */
-.tn-place { min-width: 0; }
-.tn-label { font-size: 0.78rem; font-weight: 600; color: var(--ink-2); line-height: 1.5; }
-.tn-name {
-  font-weight: 700;
-  font-size: 1.12rem;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  text-wrap: balance; /* 長い名前が「…グラン／デ」のように1文字だけ余らないように */
-}
-[data-focus="here"] .tn-here .tn-name,
-[data-focus="next"] .tn-next .tn-name {
-  font-size: 1.85rem;
-  line-height: 1.25;
-  letter-spacing: 0.03em;
-}
-/* 地名ではなく文（「今日の予定は終わりです」など）が入るとき */
-[data-focus="here"] .tn-here .tn-name.is-long,
-[data-focus="next"] .tn-next .tn-name.is-long { font-size: 1.4rem; letter-spacing: 0; }
-[data-focus="here"] .tn-here .tn-name.is-message { font-size: 1.3rem; line-height: 1.5; letter-spacing: 0; }
-.tn-when { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1em; font-size: 0.9rem; line-height: 1.6; }
-.tn-when > span { white-space: nowrap; }
-.tn-time { font-family: var(--font-num); font-size: 1.12rem; font-variant-numeric: tabular-nums; margin-right: 0.2em; }
-.tn-by { color: var(--ink-2); font-size: 0.82rem; }
-/* 移動中の「◯◯から移動中」は1行で読ませる */
-[data-phase="moving"] .tn-here { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.4em; }
-.tn-by .material-symbols-outlined { font-size: 17px; margin-right: 3px; vertical-align: -3px; }
-
-/* ---------- 帯と朱印 ---------- */
-.tn-line {
-  position: relative;
-  height: 30px;
-  margin: 8px 0;
-}
-.tn-line::before {
-  content: "";
-  position: absolute;
-  inset: 10px 9px 10px 0;
-  background: var(--tetsu);
-}
-/* 進む向きを示す帯の先端 */
-.tn-line::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: 10px;
-  border-left: 9px solid var(--tetsu);
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-}
-.tn-track { position: absolute; top: 0; bottom: 0; left: 0; right: 44px; } /* 印が先端を隠さない幅 */
-.tn-track .tn-seal { position: absolute; top: 0; transition: left 0.8s ease; }
-.tn-seal {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--shu);
-  color: var(--card);
-  border-radius: 3px;
-  box-shadow: 0 0 0 3px var(--card); /* 帯との間に紙の余白を残す */
-  font-family: var(--font-display);
-  font-style: normal;
-  font-weight: 800;
-  font-size: 1.05rem;
-  line-height: 1;
-}
-
-/* ---------- 経路 ---------- */
-.tn-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 12px; }
-.tn-go {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 16px;
-  border-radius: var(--r-input);
-  background: var(--tetsu);
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.35;
-  text-decoration: none;
-}
-.tn-go:hover { background: var(--tetsu-2); }
-.tn-go .material-symbols-outlined { font-size: 24px; flex: none; }
-.tn-alt { align-self: flex-start; max-width: 100%; padding: 10px 0; font-size: 0.82rem; text-underline-offset: 4px; text-decoration-color: var(--tetsu-line); }
-.tn-alt:hover { text-decoration-color: currentColor; }
-
-/* 旅が終わったあとは区間がない */
-[data-phase="done"] .tn-line { display: none; }
-
-/* ---------- 横幅があるとき：本物の駅名標と同じく、帯の左右に地名を置く ---------- */
-@media (min-width: 768px) {
-  .trip-now { padding-top: 6px; }
-  .tn-detail { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 36px; }
-  .tn-head { flex: 0 0 100%; justify-content: flex-start; gap: 18px; }
-  .tn-sign { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 24px; }
-  .tn-here { order: 1; flex: 1 1 0; }
-  .tn-next { order: 2; flex: 1 1 0; text-align: right; }
-  .tn-line { order: 3; flex: 0 0 100%; margin: 6px 0 0; }
-  .tn-next .tn-when { justify-content: flex-end; }
-  .tn-actions { flex: 0 0 220px; min-width: 0; margin-top: 0; }
-  .tn-alt { padding: 4px 0; }
-}
-/* 3ペイン（画面の高さに固定）のとき、低い画面でも下の計画がつぶれないようにページ側を伸ばす */
-@media (min-width: 1120px) {
-  .trip-now:not([hidden]) + .layout { min-height: 520px; }
-  .tn-actions { flex-basis: 270px; }
-}
-
-/* ============================================================
-   スマホ：ふだんは細いバー1本。詳しい表示も、計画用の道具も、使うときだけ開く
-   （開閉の状態は trip.js が body と .trip-now に付ける。768px 以上では何もしまわない）
-   ============================================================ */
-.tn-bar, .trip-menu-btn, .trip-add-btn, .trip-edit-btn, .trip-table { display: none; }
+.trip-now, .trip-menu-btn, .trip-add-btn, .trip-edit-btn, .trip-table { display: none; }
 @media (max-width: 767px) {
   /* ---------- 細いバー：下のふちが駅名標の帯 ---------- */
-  .trip-now { position: sticky; top: 0; z-index: 900; padding: 0; border-bottom: 3px solid var(--tetsu); }
-  .trip-now[data-open="true"] { position: static; } /* 開いた表示は大きいので、スクロールに付いてこさせない */
+  body.trip-on.mode-plan .trip-now { display: block; flex: none; position: sticky; top: 0; z-index: 900; background: var(--card); border-bottom: 3px solid var(--tetsu); }
+  body.trip-on.mode-plan .trip-now[data-open="true"] { position: static; } /* 開いた表示は大きいので、スクロールに付いてこさせない */
   .tn-bar { display: flex; align-items: center; gap: 4px; min-height: 54px; padding-right: 14px; }
   .tn-toggle {
     position: relative;
@@ -189,8 +51,103 @@ body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」
 
   /* ---------- 開いたとき ---------- */
   .tn-detail { display: none; padding: 2px 14px 12px; }
+  .tn-detail p { margin: 0; }
   .trip-now[data-open="true"] .tn-detail { display: block; }
-  .tn-head { display: none; } /* 日付はバーに、今日の日程はすぐ下に出ている */
+
+  /* ---------- 地名：駅名標なので明朝ではなくゴシックの太字 ---------- */
+  .tn-place { min-width: 0; }
+  .tn-label { font-size: 0.78rem; font-weight: 600; color: var(--ink-2); line-height: 1.5; }
+  .tn-name {
+    font-weight: 700;
+    font-size: 1.12rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    text-wrap: balance; /* 長い名前が「…グラン／デ」のように1文字だけ余らないように */
+  }
+  [data-focus="here"] .tn-here .tn-name,
+  [data-focus="next"] .tn-next .tn-name {
+    font-size: 1.85rem;
+    line-height: 1.25;
+    letter-spacing: 0.03em;
+  }
+  /* 地名ではなく文（「今日の予定は終わりです」など）が入るとき */
+  [data-focus="here"] .tn-here .tn-name.is-long,
+  [data-focus="next"] .tn-next .tn-name.is-long { font-size: 1.4rem; letter-spacing: 0; }
+  [data-focus="here"] .tn-here .tn-name.is-message { font-size: 1.3rem; line-height: 1.5; letter-spacing: 0; }
+  .tn-when { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1em; font-size: 0.9rem; line-height: 1.6; }
+  .tn-when > span { white-space: nowrap; }
+  .tn-time { font-family: var(--font-num); font-size: 1.12rem; font-variant-numeric: tabular-nums; margin-right: 0.2em; }
+  .tn-by { color: var(--ink-2); font-size: 0.82rem; }
+  /* 移動中の「◯◯から移動中」は1行で読ませる */
+  [data-phase="moving"] .tn-here { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.4em; }
+  .tn-by .material-symbols-outlined { font-size: 17px; margin-right: 3px; vertical-align: -3px; }
+
+  /* ---------- 帯と朱印 ---------- */
+  .tn-line {
+    position: relative;
+    height: 30px;
+    margin: 8px 0;
+  }
+  .tn-line::before {
+    content: "";
+    position: absolute;
+    inset: 10px 9px 10px 0;
+    background: var(--tetsu);
+  }
+  /* 進む向きを示す帯の先端 */
+  .tn-line::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: 10px;
+    border-left: 9px solid var(--tetsu);
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+  }
+  .tn-track { position: absolute; top: 0; bottom: 0; left: 0; right: 44px; } /* 印が先端を隠さない幅 */
+  .tn-track .tn-seal { position: absolute; top: 0; transition: left 0.8s ease; }
+  .tn-seal {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--shu);
+    color: var(--card);
+    border-radius: 3px;
+    box-shadow: 0 0 0 3px var(--card); /* 帯との間に紙の余白を残す */
+    font-family: var(--font-display);
+    font-style: normal;
+    font-weight: 800;
+    font-size: 1.05rem;
+    line-height: 1;
+  }
+
+  /* ---------- 経路 ---------- */
+  .tn-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 12px; }
+  .tn-go {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+    padding: 8px 16px;
+    border-radius: var(--r-input);
+    background: var(--tetsu);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+  .tn-go:hover { background: var(--tetsu-2); }
+  .tn-go .material-symbols-outlined { font-size: 24px; flex: none; }
+  .tn-alt { align-self: flex-start; max-width: 100%; padding: 10px 0; font-size: 0.82rem; text-underline-offset: 4px; text-decoration-color: var(--tetsu-line); }
+  .tn-alt:hover { text-decoration-color: currentColor; }
+
+  /* 旅が終わったあとは区間がない */
+  [data-phase="done"] .tn-line { display: none; }
 
   /* ---------- 計画用の道具：「計画メニュー」を押すまでしまう（計画画面にいるときだけ） ---------- */
   body.trip-on.mode-plan .trip-menu-btn { display: inline-flex; order: 2; flex: none; min-height: 40px; white-space: nowrap; }

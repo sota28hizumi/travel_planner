@@ -1,6 +1,7 @@
 // ============================================================
-// 旅行中ビュー（計画画面の上に出す「いま／つぎ」の駅名標）
-//  - 旅の期間中だけ表示する。時刻は計画（computeSchedule）から計算した予定で、実際の位置は使わない
+// 旅行中ビュー（スマホの計画画面の上に出す「いま／つぎ」の駅名標と、見るだけの日程）
+//  - 旅の期間中の、スマホの幅（767px まで）だけで表示する。PC・タブレットは計画用の画面のまま
+//  - 時刻は計画（computeSchedule）から計算した予定で、実際の位置は使わない
 //  - 国内旅行のアプリなので、端末の時差設定に関係なく日本時間で判定する
 //  - 前半は画面に触らない計算だけ（tests/smoke_test.js で検証）、後半が描画
 // 時刻はすべて「旅の初日 0:00（日本時間）からの分」で扱う。2日目の 9:00 は 1440 + 540
@@ -190,7 +191,7 @@ const TripNow = (() => {
   }
 
   // 表示する文字とリンクを決める（描画はこの結果を並べるだけ）
-  // bar はスマホの細いバーに出す1行分：{ label, time, verb, name, suffix, left }
+  // bar は細いバーに出す1行分：{ label, time, verb, name, suffix, left }
   // { phase, focus: "here"|"next", day, here: {label,name,time,text,left}, next: {…,by,icon,dur}|null, progress, go, alt }
   function describe(s, now) {
     const at = locate(s, now);
@@ -306,11 +307,13 @@ const TripNow = (() => {
   // ---------- 描画 ----------
   let drawn = "";
   let timer = null;
-  // 旅行中のスマホでは、いま使わないものを閉じておく（PC・タブレット幅では CSS が無視する）
+  // いま使わないものを閉じておく
   //   sign … いま／つぎの詳しい表示　menu … 保存・画面の切り替え・行き先と日付　spots … 候補リスト　edit … 日程の編集
   const open = { sign: false, menu: false, spots: false, edit: false };
   let seenState = null; // 直前に描いた旅。別の旅を開いたら、また閉じた状態から始める
-  let shownDay = null;  // 直前に「今日」として出した日。旅行中でなければ null
+  let wasOn = false;    // 直前に旅行中だったか（画面の幅は問わない）
+  let toToday = false;  // 旅を開いてから、まだスマホの幅で描いていない（描くときに今日の日程を出す）
+  let shownDay = null;  // スマホの幅で直前に「今日」として出した日。旅行中でなければ null
 
   function render(fromTimer) {
     const root = document.getElementById("trip-now");
@@ -319,27 +322,44 @@ const TripNow = (() => {
       timer = setInterval(() => render(true), 15000);
       // スマホを開き直したときは、次の更新を待たずに合わせる
       document.addEventListener("visibilitychange", () => { if (!document.hidden) render(true); });
+      // 幅が変わったとき（スマホの向き・ウィンドウの大きさ）
+      const mq = phoneQuery();
+      if (mq && mq.addEventListener) mq.addEventListener("change", () => render(true));
     }
     const p = typeof Projects !== "undefined" && Projects.current ? Projects.current() : null;
     const finished = !!p && p.status === "done"; // 「旅を完了して記録」した旅には出さない
-    const v = finished ? null : describe(state, tripMinute(state.startDate, nowMs()));
+    const now = tripMinute(state.startDate, nowMs());
+    const v = finished ? null : describe(state, now);
+    const phone = isPhone();
 
-    const opened = state !== seenState;
-    if (opened) { seenState = state; shownDay = null; open.sign = open.menu = open.spots = open.edit = false; }
-    else if (v && shownDay === null && fromTimer !== true) {
+    if (state !== seenState) {
+      seenState = state;
+      shownDay = null;
+      toToday = true;
+      open.sign = open.menu = open.spots = open.edit = false;
+    } else if (v && !wasOn && fromTimer !== true) {
       // 計画している途中で旅行中になった（当日の旅にスポットを足した等）：作業中の欄は閉じない
       open.menu = open.spots = open.edit = true;
+      toToday = false;
     }
-    const followToday = v && isPhone() && shownDay !== v.dayIdx && state.activeDay !== v.dayIdx
-      && (shownDay === null ? opened : state.activeDay === shownDay);
-    shownDay = v ? v.dayIdx : null;
+    wasOn = !!v;
+    // 開いたとき・日付が変わったときは今日の日程を出す（別の日を見ているときは動かさない）
+    const followToday = v && phone && state.activeDay !== v.dayIdx
+      && (toToday || (shownDay !== null && shownDay !== v.dayIdx && state.activeDay === shownDay));
+    if (!v) shownDay = null;
+    else if (phone) shownDay = v.dayIdx;
+    if (phone) toToday = false;
 
-    draw(root, v);
-    drawTable(v ? tripMinute(state.startDate, nowMs()) : null);
-    if (followToday) { state.activeDay = v.dayIdx; renderAll(); } // 開いたとき・日付が変わったときは今日の日程を出す
+    draw(root, phone ? v : null);
+    drawTable(phone && v ? now : null);
+    if (followToday) { state.activeDay = v.dayIdx; renderAll(); }
+  }
+  function phoneQuery() {
+    return typeof matchMedia === "function" ? matchMedia("(max-width: 767px)") : null;
   }
   function isPhone() {
-    return typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches;
+    const mq = phoneQuery();
+    return !!mq && mq.matches;
   }
 
   function draw(root, v) {
@@ -362,8 +382,6 @@ const TripNow = (() => {
     root.dataset.focus = v.focus;
     root.dataset.open = String(open.sign);
     root.innerHTML = html(v);
-    const jump = root.querySelector(".tn-jump");
-    if (jump) jump.onclick = () => showDay(v.dayIdx);
     const toggle = root.querySelector(".tn-toggle");
     if (toggle) toggle.onclick = () => { open.sign = !open.sign; render(); };
     if (focused) { // 毎分の更新で、キーボードの位置を失わないようにする
@@ -417,14 +435,6 @@ const TripNow = (() => {
       + `<tbody>${body || '<tr><td colspan="5" class="tt-empty">この日の予定はまだありません</td></tr>'}</tbody>`;
   }
 
-  function showDay(dayIdx) {
-    state.activeDay = dayIdx;
-    saveState();
-    renderAll();
-    const tabs = document.getElementById("day-tabs");
-    if (tabs && tabs.scrollIntoView) tabs.scrollIntoView({ block: "start", behavior: "smooth" });
-  }
-
   // リンクの中の長い地名は途中で切る（正式な名前は「いま／つぎ」に出ている）
   function shorten(name) {
     const ch = Array.from(name);
@@ -452,10 +462,6 @@ const TripNow = (() => {
     return `
       ${barHtml(v)}
       <div id="tn-detail" class="tn-detail">
-      <div class="tn-head">
-        <h2 class="tn-day">${escapeHtml(v.day)}</h2>
-        <button type="button" class="tn-jump">この日の日程を見る</button>
-      </div>
       <div class="tn-sign">
         ${place("tn-here", here)}
         <div class="tn-line" aria-hidden="true"><span class="tn-track"><i class="tn-seal" style="left:${pct}%">今</i></span></div>

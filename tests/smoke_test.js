@@ -1003,8 +1003,10 @@ assert("予定のない日の一覧は空", rows(1).length === 0);
 assert("乗り継ぎは復路で逆順になる", run(`
   var tripVia = tripClone((s) => { const legs = [{ method: "飛行機", min: 60 }, { method: "バス", min: 50 }]; s.transport = { out: null, ret: { method: "飛行機", price: 1000, durationMin: 110, arrive: { name: "京都駅", lat: 34.985, lng: 135.758 }, legs } }; });
   TripNow.dayRows(tripVia, 2, null).filter((r) => r.type === "move").pop().label`) === "バス→飛行機");
-// 描画
+// 描画（スマホの幅だけ）
 run(`
+  var tripPhone = true; var matchMediaBefore = typeof matchMedia === "undefined" ? undefined : matchMedia;
+  matchMedia = (q) => ({ matches: /max-width: 767px/.test(q) ? tripPhone : false });
   state = tripClone((s) => { s.customSpots = [{ id: "x1", name: "<b>悪い名前</b>", category: "food", lat: 35, lng: 135.7, stayMin: 60, cost: 0, region: "京都" }]; s.days[0].items = [tripItem("x1", 1440, 0, "walk")]; });
   state.startDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   state.days[0].startTime = "00:00";
@@ -1013,8 +1015,14 @@ run(`
 assert("今日からの旅なら表示される", run("document.getElementById('trip-now').hidden") === false);
 assert("一覧のスポット名もエスケープされる", run("document.getElementById('trip-table').innerHTML").includes("&lt;b&gt;悪い名前") && !run("document.getElementById('trip-table').innerHTML").includes("<b>悪い名前"));
 assert("スポット名はエスケープされる", run("document.getElementById('trip-now').innerHTML").includes("&lt;b&gt;悪い名前") && !run("document.getElementById('trip-now').innerHTML").includes("<b>悪い名前"));
+const shown = () => run(`JSON.parse(JSON.stringify([!document.getElementById("trip-now").hidden, !document.getElementById("trip-table").hidden, document.getElementById("trip-now").innerHTML !== ""]))`).join();
+run("tripPhone = false; TripNow.render();");
+assert("PC・タブレットの幅では、旅行中でも何も出さない", shown() === "false,false,false");
+run("tripPhone = true; TripNow.render(true);");
+assert("スマホの幅に戻ると、また出る", shown() === "true,true,true");
 run('state.startDate = "2020-01-01"; TripNow.render();');
 assert("過去の旅では隠れる", run("document.getElementById('trip-now').hidden") === true && run("document.getElementById('trip-now').innerHTML") === "" && run("document.getElementById('trip-table').hidden") === true);
+run("matchMedia = matchMediaBefore;");
 
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
 process.exit(fail > 0 ? 1 : 0);
