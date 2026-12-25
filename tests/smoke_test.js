@@ -937,6 +937,29 @@ assert("その予定が終わったら消える", run('tripAt("2026-10-13T00:45"
 assert("座標のないスポットは経路リンクを出さない", run('TripNow.routeUrl(null, { name: "x", lat: null, lng: null }, "transit")') === null);
 assert("Google の場所IDがあれば付ける", run('TripNow.routeUrl(null, { lat: 1, lng: 2, placeId: "ab c" }, "transit")').includes("destination_place_id=ab%20c"));
 assert("海外の時差がある端末でも日本時間で判定する", run('TripNow.tripMinute("2026-10-10", Date.parse("2026-10-09T17:00:00-07:00"))') === 540);
+// スマホの細いバー（1行分の文言）
+const bar = (jst, s) => { const b = JSON.parse(run(`JSON.stringify(tripAt("${jst}", ${s || "tripState"}).bar)`)); return [b.label, (b.time || "") + (b.verb || ""), (b.name || "") + (b.suffix || ""), b.left].filter(Boolean).join(" "); };
+assert("バー：滞在中は出発時刻と行き先", bar("2026-10-10T10:15") === "11:00発 錦市場へ あと45分");
+assert("バー：移動中は到着時刻と行き先", bar("2026-10-10T09:15") === "9:30着 伏見稲荷大社 あと15分");
+assert("バー：夜は今夜の宿", bar("2026-10-10T20:00") === "今夜の宿 テスト宿");
+assert("バー：予定のない日", bar("2026-10-11T12:00") === "今日は予定なし 明日 10:00発");
+assert("バー：最後のスポット", bar("2026-10-12T11:00") === "11:45まで 清水寺 あと45分");
+assert("バー：旅の終わり", bar("2026-10-12T20:00") === "予定はすべて終わりました");
+// スマホの「見るだけ」の日程
+const rows = (day, jst, s) => run(`JSON.parse(JSON.stringify(TripNow.dayRows(${s || "tripState"}, ${day}, ${jst ? `TripNow.tripMinute("2026-10-10", Date.parse("${jst}:00+09:00"))` : "null"})))`);
+let tr = rows(0, "2026-10-10T10:15");
+assert("一覧は 出発・移動・スポット…・宿 の順", tr.map((r) => r.type).join() === "start,move,stop,move,stop,hotel");
+assert("一覧に順番・到着時刻・滞在・費用が出る", tr[2].order === 1 && tr[2].time === "9:30" && tr[2].stay === "90分" && tr[2].cost === "¥0");
+assert("一覧で済んだ予定といまの予定が分かる", tr.map((r) => r.when).join() === "past,past,now,,,");
+assert("移動中は移動の行がいまになる", rows(0, "2026-10-10T11:10").map((r) => r.when).join() === "past,past,past,now,,");
+assert("別の日の一覧にはいまが付かない", rows(2, "2026-10-10T10:15").every((r) => r.when === ""));
+assert("2日目以降の時刻もその日の時刻で出る", rows(2)[2].time === "10:15");
+assert("費用が未設定なら未定", rows(0, null, 'tripClone((s) => { s.days[0].items[0].cost = null; })')[2].cost === "未定");
+assert("徒歩の移動には料金を出さない", tr[3].label === "徒歩" && tr[3].price === "");
+assert("予定のない日の一覧は空", rows(1).length === 0);
+assert("乗り継ぎは復路で逆順になる", run(`
+  var tripVia = tripClone((s) => { const legs = [{ method: "飛行機", min: 60 }, { method: "バス", min: 50 }]; s.transport = { out: null, ret: { method: "飛行機", price: 1000, durationMin: 110, arrive: { name: "京都駅", lat: 34.985, lng: 135.758 }, legs } }; });
+  TripNow.dayRows(tripVia, 2, null).filter((r) => r.type === "move").pop().label`) === "バス→飛行機");
 // 描画
 run(`
   state = tripClone((s) => { s.customSpots = [{ id: "x1", name: "<b>悪い名前</b>", category: "food", lat: 35, lng: 135.7, stayMin: 60, cost: 0, region: "京都" }]; s.days[0].items = [tripItem("x1", 1440, 0, "walk")]; });
@@ -945,9 +968,10 @@ run(`
   TripNow.render();
 `);
 assert("今日からの旅なら表示される", run("document.getElementById('trip-now').hidden") === false);
+assert("一覧のスポット名もエスケープされる", run("document.getElementById('trip-table').innerHTML").includes("&lt;b&gt;悪い名前") && !run("document.getElementById('trip-table').innerHTML").includes("<b>悪い名前"));
 assert("スポット名はエスケープされる", run("document.getElementById('trip-now').innerHTML").includes("&lt;b&gt;悪い名前") && !run("document.getElementById('trip-now').innerHTML").includes("<b>悪い名前"));
 run('state.startDate = "2020-01-01"; TripNow.render();');
-assert("過去の旅では隠れる", run("document.getElementById('trip-now').hidden") === true && run("document.getElementById('trip-now').innerHTML") === "");
+assert("過去の旅では隠れる", run("document.getElementById('trip-now').hidden") === true && run("document.getElementById('trip-now').innerHTML") === "" && run("document.getElementById('trip-table').hidden") === true);
 
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
 process.exit(fail > 0 ? 1 : 0);

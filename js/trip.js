@@ -21,7 +21,7 @@ const TripNow = (() => {
   // ---------- 計画 → 立ち寄り先の列 ----------
   // 往路の到着点・スポット・復路を、訪れる順に1本の列へ並べる。
   // { kind: "spot"|"gateway"|"home", dayIdx, name, lat, lng, placeId, leave, arrive, depart, by: { label, icon, gmode } }
-  //   leave … ここへ向けて前の場所を出る時刻
+  //   leave … ここへ向けて前の場所を出る時刻　spot のときは spotId, order（訪問順）, stay, cost も持つ
   function buildStops(s) {
     const stops = [];
     const last = s.days.length - 1;
@@ -46,8 +46,10 @@ const TripNow = (() => {
         stops.push({
           kind: "spot", dayIdx: di, name: spot ? spot.name : "（削除されたスポット）",
           lat: spot ? spot.lat : null, lng: spot ? spot.lng : null, placeId: spot ? spot.placeId : null,
+          spotId: it.spotId, order: i + 1, stay: it.stayMin, cost: it.cost,
           leave: cur, arrive: base + t.arrive, depart: base + t.depart,
-          by: { label: def.label, icon: def.icon, gmode: { walk: "walking", car: "driving" }[mode] || "transit" }
+          by: { label: def.label, icon: def.icon, gmode: { walk: "walking", car: "driving" }[mode] || "transit",
+            price: mode === "walk" || !it.travel ? null : it.travel.price, approx: !it.travel || it.travel.source === "estimate" }
         });
         cur = base + t.depart;
       });
@@ -67,15 +69,17 @@ const TripNow = (() => {
           const o = s.origin || {};
           stops.push({
             kind: "home", dayIdx: di, name: o.name || "出発地", lat: o.lat, lng: o.lng,
-            leave: cur, arrive: cur + retMin, depart: cur + retMin, by: transportLabel(ret)
+            leave: cur, arrive: cur + retMin, depart: cur + retMin, by: transportLabel(ret, true)
           });
         }
       }
     });
     return stops;
   }
-  function transportLabel(t) {
-    return { label: t.method, icon: t.icon || "commute", gmode: /車/.test(t.method || "") && !/電車|列車/.test(t.method) ? "driving" : "transit" };
+  function transportLabel(t, isReturn) {
+    const legs = (t.legs || []).map((l) => l.method);
+    if (isReturn) legs.reverse();
+    return { via: legs.length > 1 ? legs.join("→") : "", label: t.method, icon: t.icon || "commute", gmode: /車/.test(t.method || "") && !/電車|列車/.test(t.method) ? "driving" : "transit", price: t.price, approx: false };
   }
 
   // ---------- いまどこにいる予定か ----------
@@ -161,6 +165,7 @@ const TripNow = (() => {
   }
 
   // 表示する文字とリンクを決める（描画はこの結果を並べるだけ）
+  // bar はスマホの細いバーに出す1行分：{ label, time, verb, name, suffix, left }
   // { phase, focus: "here"|"next", day, here: {label,name,time,text,left}, next: {…,by,icon,dur}|null, progress, go, alt }
   function describe(s, now) {
     const at = locate(s, now);
@@ -170,7 +175,7 @@ const TripNow = (() => {
       phase, focus: "here", dayIdx: at.dayIdx, progress: at.progress,
       day: `${at.dayIdx + 1}日目 ${dateLabel(s, at.dayIdx, true)}`,
       here: { label: "いまの予定", name: here ? here.name : "", time: "", text: "" },
-      next: null, go: null, alt: null
+      next: null, go: null, alt: null, bar: {}
     };
     if (next) {
       const far = Math.floor(next.arrive / DAY) !== today;
@@ -182,13 +187,16 @@ const TripNow = (() => {
       if (phase === "moving") {
         v.focus = "next";
         v.next.left = remain(next.arrive - now);
+        v.bar = { time: v.next.time, verb: "着", name: next.name, left: v.next.left };
         v.here = { label: "", name: here ? here.name : "", time: "", text: here ? "から移動中" : "移動中" };
       } else if (phase === "staying") {
         v.here.time = clock(s, here.depart, today);
         v.here.text = "に出発";
         v.here.left = remain(here.depart - now);
+        v.bar = { time: v.here.time, verb: "発", name: next.name, suffix: "へ", left: v.here.left };
       } else if (phase === "ready") {
         v.here = { label: here ? "出発前" : "", name: here ? here.name : "出発前", message: !here, time: clock(s, next.leave, today), text: "に出発", left: remain(next.leave - now) };
+        v.bar = { time: v.here.time, verb: "発", name: next.name, suffix: "へ", left: v.here.left };
       } else {
         // evening / free：次の予定は明日以降
         v.here = here
@@ -197,6 +205,9 @@ const TripNow = (() => {
         v.here.time = clock(s, next.leave, today);
         v.here.text = "に出発";
         if (far) v.next.label = "つぎの予定";
+        v.bar = phase === "free" ? { label: "今日は予定なし", time: v.here.time, verb: "発" }
+          : here ? { label: "今夜の宿", name: here.name }
+          : { time: v.here.time, verb: "発", name: next.name, suffix: "へ" };
       }
       // 夜は宿まで、それ以外は次の場所までの経路
       const goal = phase === "evening" && here ? here : next;
@@ -212,10 +223,40 @@ const TripNow = (() => {
       v.here.time = clock(s, here.depart, today);
       v.here.text = "まで";
       v.here.left = remain(here.depart - now);
+      v.bar = { time: v.here.time, verb: "まで", name: here.name, left: v.here.left };
     } else {
       v.here = { label: `${s.days.length}日間の旅`, message: true, name: "予定はすべて終わりました", time: "", text: "" };
+      v.bar = { label: "予定はすべて終わりました" };
     }
     return v;
+  }
+
+  // ---------- 1日分の一覧（スマホの「見るだけ」の日程） ----------
+  // 行の並び：{ type: "start"|"move"|"stop"|"hotel", … , when: "past"|"now"|"" }。now が旅の期間外なら when は空
+  function dayRows(s, dayIdx, now) {
+    const stops = buildStops(s).filter((x) => x.dayIdx === dayIdx);
+    const when = (from, to) => (now == null || now < 0 ? "" : now >= to ? "past" : now >= from ? "now" : "");
+    const time = (min) => minToTime(min - dayIdx * DAY);
+    const rows = [];
+    if (stops.length > 0) {
+      const from = startPoint(s, dayIdx);
+      rows.push({ type: "start", time: time(stops[0].leave), name: from ? `${from.name}を出発` : "出発", when: when(stops[0].leave, stops[0].leave) });
+    }
+    stops.forEach((x) => {
+      rows.push({
+        type: "move", icon: x.by.icon, label: x.by.via || x.by.label, dur: fmtDuration(x.arrive - x.leave),
+        price: x.by.price ? `${x.by.approx ? "約" : ""}${yen(Number(x.by.price))}` : "", when: when(x.leave, x.arrive)
+      });
+      rows.push({
+        type: "stop", kind: x.kind, time: time(x.arrive), name: x.name, spotId: x.spotId || null, order: x.order || null,
+        stay: x.kind === "spot" ? `${Number(x.stay) || 0}分` : "",
+        cost: x.kind !== "spot" ? "" : x.cost === "" || x.cost == null || isNaN(x.cost) ? "未定" : yen(Number(x.cost)),
+        when: when(x.arrive, x.depart)
+      });
+    });
+    const hotel = dayIdx < s.days.length - 1 ? s.days[dayIdx].hotel : null;
+    if (hotel) rows.push({ type: "hotel", name: hotel.name, cost: hotel.price == null ? "未定" : yen(Number(hotel.price) || 0), when: "" });
+    return rows;
   }
 
   // ---------- 現在時刻 ----------
@@ -234,28 +275,115 @@ const TripNow = (() => {
   // ---------- 描画 ----------
   let drawn = "";
   let timer = null;
+  // 旅行中のスマホでは、いま使わないものを閉じておく（PC・タブレット幅では CSS が無視する）
+  //   sign … いま／つぎの詳しい表示　menu … 保存・画面の切り替え・行き先と日付　spots … 候補リスト　edit … 日程の編集
+  const open = { sign: false, menu: false, spots: false, edit: false };
+  let seenState = null; // 直前に描いた旅。別の旅を開いたら、また閉じた状態から始める
+  let shownDay = null;  // 直前に「今日」として出した日。旅行中でなければ null
 
-  function render() {
+  function render(fromTimer) {
     const root = document.getElementById("trip-now");
     if (!root) return;
     if (!timer && typeof setInterval === "function") {
-      timer = setInterval(render, 15000);
+      timer = setInterval(() => render(true), 15000);
       // スマホを開き直したときは、次の更新を待たずに合わせる
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) render(true); });
     }
     const p = typeof Projects !== "undefined" && Projects.current ? Projects.current() : null;
     const finished = !!p && p.status === "done"; // 「旅を完了して記録」した旅には出さない
     const v = finished ? null : describe(state, tripMinute(state.startDate, nowMs()));
-    const key = v ? JSON.stringify(v) : "";
+
+    const opened = state !== seenState;
+    if (opened) { seenState = state; shownDay = null; open.sign = open.menu = open.spots = open.edit = false; }
+    else if (v && shownDay === null && fromTimer !== true) {
+      // 計画している途中で旅行中になった（当日の旅にスポットを足した等）：作業中の欄は閉じない
+      open.menu = open.spots = open.edit = true;
+    }
+    const followToday = v && isPhone() && shownDay !== v.dayIdx && state.activeDay !== v.dayIdx
+      && (shownDay === null ? opened : state.activeDay === shownDay);
+    shownDay = v ? v.dayIdx : null;
+
+    draw(root, v);
+    drawTable(v ? tripMinute(state.startDate, nowMs()) : null);
+    if (followToday) { state.activeDay = v.dayIdx; renderAll(); } // 開いたとき・日付が変わったときは今日の日程を出す
+  }
+  function isPhone() {
+    return typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches;
+  }
+
+  function draw(root, v) {
+    const key = v ? JSON.stringify([v, open]) : "";
     if (key === drawn) return; // 変わらなければ触らない（操作中のフォーカスを保つ）
     drawn = key;
+    if (document.body) {
+      document.body.classList.toggle("trip-on", !!v);
+      document.body.classList.toggle("trip-menu-open", !!v && open.menu);
+      document.body.classList.toggle("trip-spots-open", !!v && open.spots);
+      document.body.classList.toggle("trip-edit-open", !!v && open.edit);
+    }
+    setupToggle("trip-menu-btn", "menu", open.menu ? "close" : "tune", open.menu ? "閉じる" : "計画メニュー");
+    setupToggle("trip-add-btn", "spots", open.spots ? "close" : "add_location_alt", open.spots ? "候補リストを閉じる" : "スポット・ホテル・交通を追加");
+    setupToggle("trip-edit-btn", "edit", open.edit ? "check" : "edit", open.edit ? "編集を終える" : "編集");
     root.hidden = !v;
     if (!v) { root.innerHTML = ""; return; }
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.tn : null;
     root.dataset.phase = v.phase;
     root.dataset.focus = v.focus;
+    root.dataset.open = String(open.sign);
     root.innerHTML = html(v);
     const jump = root.querySelector(".tn-jump");
     if (jump) jump.onclick = () => showDay(v.dayIdx);
+    const toggle = root.querySelector(".tn-toggle");
+    if (toggle) toggle.onclick = () => { open.sign = !open.sign; render(); };
+    if (focused) { // 毎分の更新で、キーボードの位置を失わないようにする
+      const el = root.querySelector(`[data-tn="${focused}"]`);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+  function setupToggle(id, name, iconName, label) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.innerHTML = `${icon(iconName)}${escapeHtml(label)}`;
+    btn.setAttribute("aria-expanded", String(open[name]));
+    btn.onclick = () => {
+      open[name] = !open[name];
+      render();
+      const panel = name === "spots" && open.spots ? document.querySelector(".panel-spots") : null;
+      if (panel && panel.scrollIntoView) panel.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+  }
+
+  let drawnTable = "";
+  function drawTable(now) {
+    const table = document.getElementById("trip-table");
+    if (!table) return;
+    const markup = now == null ? "" : tableHtml(dayRows(state, state.activeDay, now));
+    if (markup === drawnTable) return;
+    drawnTable = markup;
+    table.hidden = !markup;
+    table.innerHTML = markup;
+    table.querySelectorAll("button[data-spot]").forEach((b) => { b.onclick = () => openSpotDetail(b.dataset.spot); });
+    const hotel = table.querySelector("button[data-hotel]");
+    if (hotel) hotel.onclick = () => openHotelDetail(state.days[state.activeDay].hotel);
+  }
+  function tableHtml(rows) {
+    const body = rows.map((r) => {
+      const cls = `tt-${r.type}${r.when ? ` is-${r.when}` : ""}`;
+      if (r.type === "move") {
+        const note = [r.label, r.dur, r.price].filter(Boolean).map(escapeHtml).join("　");
+        return `<tr class="${cls}"><td></td><td class="tt-rail"></td><td colspan="3">${icon(r.icon)}${note}${r.when === "now" ? '<b class="tt-now">いま移動中</b>' : ""}</td></tr>`;
+      }
+      const mark = r.order ? `<span class="tt-order">${r.order}</span>` : r.type === "hotel" ? icon("hotel") : '<span class="tt-dot"></span>';
+      const name = r.spotId
+        ? `<button type="button" class="tt-name" data-spot="${escapeHtml(r.spotId)}"><span>${escapeHtml(r.name)}</span></button>`
+        : r.type === "hotel" ? `<button type="button" class="tt-name" data-hotel><span>${escapeHtml(r.name)}</span></button>`
+        : `<span class="tt-name">${escapeHtml(r.name)}</span>`;
+      return `<tr class="${cls}"><td class="tt-time">${escapeHtml(r.time || "")}</td><td class="tt-rail">${mark}</td>`
+        + (r.stay ? `<td>${name}</td><td class="tt-num">${escapeHtml(r.stay)}</td>` : `<td colspan="2">${name}</td>`)
+        + `<td class="tt-num">${escapeHtml(r.cost || "")}</td></tr>`;
+    }).join("");
+    return `<thead><tr><th scope="col">到着</th><th></th><th scope="col">行き先</th><th scope="col" class="tt-num">滞在</th><th scope="col" class="tt-num">費用</th></tr></thead>`
+      + `<tbody>${body || '<tr><td colspan="5" class="tt-empty">この日の予定はまだありません</td></tr>'}</tbody>`;
   }
 
   function showDay(dayIdx) {
@@ -291,6 +419,8 @@ const TripNow = (() => {
     };
     const pct = Math.round(Math.min(Math.max(v.progress, 0), 1) * 1000) / 10;
     return `
+      ${barHtml(v)}
+      <div id="tn-detail" class="tn-detail">
       <div class="tn-head">
         <h2 class="tn-day">${escapeHtml(v.day)}</h2>
         <button type="button" class="tn-jump">この日の日程を見る</button>
@@ -303,8 +433,30 @@ const TripNow = (() => {
       ${v.go || v.alt ? `<div class="tn-actions">
         ${v.go ? `<a class="tn-go" href="${escapeHtml(v.go.href)}" target="_blank" rel="noopener"><span>${escapeHtml(shorten(v.go.name))}への経路</span>${icon("directions")}</a>` : ""}
         ${v.alt ? `<a class="tn-alt" href="${escapeHtml(v.alt.href)}" target="_blank" rel="noopener">${escapeHtml(shorten(v.alt.name))}からの経路で見る</a>` : ""}
-      </div>` : ""}`;
+      </div>` : ""}
+      </div>`;
+  }
+  // スマホの細いバー。押すと詳しい表示が開く。経路だけは開かなくても押せる
+  function barHtml(v) {
+    const b = v.bar;
+    const text = open.sign
+      ? `<span class="tn-bar-name">${escapeHtml(v.day)}</span>`
+      : [
+        b.label ? `<span class="tn-bar-label">${escapeHtml(b.label)}</span>` : "",
+        b.time ? `<span class="tn-bar-when"><b>${escapeHtml(b.time)}</b>${escapeHtml(b.verb)}</span>` : "",
+        b.name ? `<span class="tn-bar-place"><span class="tn-bar-name">${escapeHtml(b.name)}</span>${b.suffix || ""}</span>` : "",
+        b.left ? `<span class="tn-bar-left">${escapeHtml(b.left)}</span>` : ""
+      ].filter(Boolean).join(" ");
+    return `
+      <div class="tn-bar">
+        <button type="button" class="tn-toggle" data-tn="toggle" aria-expanded="${open.sign}" aria-controls="tn-detail">
+          <i class="tn-seal" aria-hidden="true">今</i>
+          <span class="tn-bar-text">${text}</span>
+          ${icon(open.sign ? "expand_less" : "expand_more")}
+        </button>
+        ${v.go && !open.sign ? `<a class="tn-bar-go" data-tn="go" href="${escapeHtml(v.go.href)}" target="_blank" rel="noopener" aria-label="${escapeHtml(v.go.name)}への経路" title="${escapeHtml(v.go.name)}への経路">${icon("directions")}</a>` : ""}
+      </div>`;
   }
 
-  return { tripMinute, buildStops, locate, describe, routeUrl, render };
+  return { tripMinute, buildStops, locate, describe, dayRows, routeUrl, render };
 })();

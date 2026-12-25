@@ -80,9 +80,9 @@ body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」
   border-bottom: 5px solid transparent;
 }
 .tn-track { position: absolute; top: 0; bottom: 0; left: 0; right: 44px; } /* 印が先端を隠さない幅 */
+.tn-track .tn-seal { position: absolute; top: 0; transition: left 0.8s ease; }
 .tn-seal {
-  position: absolute;
-  top: 0;
+  flex: none;
   width: 30px;
   height: 30px;
   display: flex;
@@ -97,7 +97,6 @@ body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」
   font-weight: 800;
   font-size: 1.05rem;
   line-height: 1;
-  transition: left 0.8s ease;
 }
 
 /* ---------- 経路 ---------- */
@@ -127,7 +126,8 @@ body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」
 
 /* ---------- 横幅があるとき：本物の駅名標と同じく、帯の左右に地名を置く ---------- */
 @media (min-width: 768px) {
-  .trip-now { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 36px; padding-top: 6px; }
+  .trip-now { padding-top: 6px; }
+  .tn-detail { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 36px; }
   .tn-head { flex: 0 0 100%; justify-content: flex-start; gap: 18px; }
   .tn-sign { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 24px; }
   .tn-here { order: 1; flex: 1 1 0; }
@@ -142,6 +142,161 @@ body:not(.mode-plan) .trip-now { display: none; } /* 「みんなで決める」
   .trip-now:not([hidden]) + .layout { min-height: 520px; }
   .tn-actions { flex-basis: 270px; }
 }
+
+/* ============================================================
+   スマホ：ふだんは細いバー1本。詳しい表示も、計画用の道具も、使うときだけ開く
+   （開閉の状態は trip.js が body と .trip-now に付ける。768px 以上では何もしまわない）
+   ============================================================ */
+.tn-bar, .trip-menu-btn, .trip-add-btn, .trip-edit-btn, .trip-table { display: none; }
 @media (max-width: 767px) {
-  .trip-now { padding: 8px 14px 12px; }
+  /* ---------- 細いバー：下のふちが駅名標の帯 ---------- */
+  .trip-now { position: sticky; top: 0; z-index: 900; padding: 0; border-bottom: 3px solid var(--tetsu); }
+  .trip-now[data-open="true"] { position: static; } /* 開いた表示は大きいので、スクロールに付いてこさせない */
+  .tn-bar { display: flex; align-items: center; gap: 4px; min-height: 54px; padding-right: 14px; }
+  .tn-toggle {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 54px;
+    padding: 0 34px 0 50px;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 0.95rem;
+  }
+  .tn-toggle:focus-visible { outline-offset: -3px; }
+  .tn-toggle > .material-symbols-outlined { position: absolute; right: 6px; top: 15px; font-size: 24px; color: var(--ink-2); }
+  .tn-toggle > .tn-seal { position: absolute; left: 14px; top: 14px; width: 26px; height: 26px; font-size: 0.95rem; box-shadow: none; }
+  /* 長い地名は後ろから省略する（時刻は必ず残る） */
+  .tn-bar-text { display: block; line-height: 54px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tn-bar-label { font-weight: 600; }
+  .tn-bar-when { font-size: 0.85rem; margin-right: 6px; }
+  .tn-bar-when b { font-family: var(--font-num); font-size: 1.05rem; font-variant-numeric: tabular-nums; margin-right: 1px; }
+  .tn-bar-name { font-weight: 700; }
+  .tn-bar-left { font-size: 0.82rem; color: var(--ink-2); margin-left: 6px; }
+  .tn-bar-go {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--r-input);
+    background: var(--tetsu);
+    color: #fff;
+  }
+  .tn-bar-go .material-symbols-outlined { font-size: 24px; }
+
+  /* ---------- 開いたとき ---------- */
+  .tn-detail { display: none; padding: 2px 14px 12px; }
+  .trip-now[data-open="true"] .tn-detail { display: block; }
+  .tn-head { display: none; } /* 日付はバーに、今日の日程はすぐ下に出ている */
+
+  /* ---------- 計画用の道具：「計画メニュー」を押すまでしまう（計画画面にいるときだけ） ---------- */
+  body.trip-on.mode-plan .trip-menu-btn { display: inline-flex; order: 2; flex: none; min-height: 40px; white-space: nowrap; }
+  body.trip-on.mode-plan:not(.trip-menu-open) .save-area,
+  body.trip-on.mode-plan:not(.trip-menu-open) .status-stamp,
+  body.trip-on.mode-plan:not(.trip-menu-open) .mode-tabs,
+  body.trip-on.mode-plan:not(.trip-menu-open) .header-controls { display: none; }
+  body.trip-on.mode-plan.trip-menu-open .save-area { order: 5; }
+
+  /* ---------- 今日の日程を先頭に。候補リストは押したら日程の下に開く ---------- */
+  body.trip-on .panel-plan { order: 1; }
+  body.trip-on .trip-add-btn {
+    order: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 50px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-input);
+    background: var(--card);
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  body.trip-on .panel-spots { order: 3; scroll-margin-top: 68px; }
+  body.trip-on:not(.trip-spots-open) .panel-spots { display: none; }
+  body.trip-on .panel-map { order: 4; }
+
+  /* ---------- 日程は時刻表の体裁で、見るだけ。「編集」を押すと、いつもの入力つきの日程に切り替わる ---------- */
+  body.trip-on .panel-plan { position: relative; }
+  body.trip-on .trip-edit-btn {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: none;
+    background: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--tetsu);
+  }
+  .trip-edit-btn .material-symbols-outlined { font-size: 18px; }
+  body.trip-on:not(.trip-edit-open) .day-settings,
+  body.trip-on:not(.trip-edit-open) .timeline,
+  body.trip-on:not(.trip-edit-open) #hotel-slot { display: none; }
+  body.trip-on:not(.trip-edit-open) .panel-plan .totals { position: static; }
+  body.trip-on:not(.trip-edit-open) .trip-table { display: table; }
+
+  .trip-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 0.9rem; }
+  .trip-table th { padding: 0 0 4px; font-size: 0.7rem; font-weight: 500; color: var(--ink-2); text-align: left; }
+  .trip-table td { padding: 0; vertical-align: middle; }
+  .trip-table .tt-num { padding-left: 8px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tt-time { width: 1%; padding-right: 8px !important; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* 路線：番号を鉄色の線でつなぐ */
+  .tt-rail {
+    --rail: linear-gradient(to right, transparent 10px, var(--tetsu-line) 10px, var(--tetsu-line) 12px, transparent 12px);
+    width: 22px;
+    min-width: 22px;
+    text-align: center;
+    background-image: var(--rail);
+  }
+  .tt-start .tt-rail { background-image: linear-gradient(to bottom, var(--card) 50%, transparent 50%), var(--rail); }
+  .trip-table tr:last-child .tt-rail { background-image: linear-gradient(to top, var(--card) 50%, transparent 50%), var(--rail); }
+  .tt-order {
+    display: block;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--tetsu);
+    color: #fff;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 22px;
+  }
+  .tt-dot { display: block; width: 10px; height: 10px; margin: 0 auto; border: 2px solid var(--tetsu); border-radius: 50%; background: var(--card); }
+  .tt-hotel .tt-rail .material-symbols-outlined { background: var(--card); color: var(--tetsu); font-size: 20px; }
+  .tt-name {
+    display: block;
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 0 5px 10px;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  /* 長い名前は2行まで。押すと詳細で全部読める */
+  .tt-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .tt-start .tt-name { min-height: 0; padding: 2px 0 2px 10px; font-weight: 500; font-size: 0.85rem; }
+  .tt-start .tt-time { font-size: 0.85rem; }
+  .tt-move td { height: 18px; font-size: 0.74rem; line-height: 18px; color: var(--ink-2); }
+  .tt-move td:last-child { padding-left: 10px; }
+  .tt-move .material-symbols-outlined { font-size: 15px; margin-right: 4px; vertical-align: -3px; }
+  .tt-empty { padding: 18px 0 !important; color: var(--ink-2); }
+  /* 済んだ予定は薄墨に、いまの予定は朱に */
+  .trip-table .is-past td, .trip-table .is-past .tt-name { color: var(--ink-2); font-weight: 500; }
+  .trip-table .is-past .tt-order { background: var(--tetsu-soft); color: var(--tetsu-2); }
+  .trip-table .tt-stop.is-now .tt-order { background: var(--shu); border-radius: 3px; }
+  .trip-table .tt-stop.is-now .tt-time { color: var(--shu-2); }
+  .tt-now { margin-left: 10px; color: var(--shu-2); }
 }
