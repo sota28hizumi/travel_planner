@@ -5,3 +5,7 @@ uvicorn[standard]==0.58.0
 segno==1.6.6
 anthropic==2.25.0
 httpx==0.29.0        # テスト（TestClient）用
+# 旅の思い出（入っていなくてもサーバーは起動する。使うときに入れ方を画面に出す）
+pillow==13.0.0          # 写真の縮小・撮影日時の読み取り・動画の1コマずつの描画
+pillow-heif==1.9.0      # iPhone の写真（HEIC）
+imageio-ffmpeg==0.8.2   # ffmpeg 本体つき。別にインストールしなくても動画を扱える
